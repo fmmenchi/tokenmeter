@@ -8,5 +8,10 @@ id="${1:-claude}"
 case "$id" in *[!A-Za-z0-9._-]* | "") id=claude ;; esac
 mkdir -p "$dir"
 input=$(cat)
-printf '%s' "$input" > "$dir/$id-statusline.json.tmp" && mv "$dir/$id-statusline.json.tmp" "$dir/$id-statusline.json"
+# A payload without limits (a session before its first answer, or rate_limits null) does not replace the last one that had
+# them: the reading stays, and the app marks it stale by its age (ADR 0002).
+case "$input" in
+*'"rate_limits":{'* | *'"rate_limits": {'*)
+  printf '%s' "$input" > "$dir/$id-statusline.json.tmp" && mv "$dir/$id-statusline.json.tmp" "$dir/$id-statusline.json" ;;
+esac
 printf 'tokenmeter'
