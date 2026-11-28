@@ -62,8 +62,15 @@ touched. It shows your own data, so this is the way to see a change before it is
 
 The widget is covered too: its gallery in Edit Widgets ignores an app inside a hidden folder such as `.build`, and two
 registered copies of the same widget hide both, so the script unregisters the build and registers the copy. A widget already
-on the desktop may stay grey: remove it and add it again. To go back, quit the preview, delete `~/Applications/TokenMeter.app`
-and open `/Applications/TokenMeter.app`.
+on the desktop may stay grey: remove it and add it again.
+
+To go back, end the preview. Its copy in `~/Applications` is the same widget as the installed one and, while both are
+registered, macOS shows neither: the old picture or a grey box stays on the desktop. `--done` quits the preview, deletes and
+unregisters its copy, registers `/Applications/TokenMeter.app` again and opens it.
+
+```bash
+./scripts/preview.sh --done
+```
 
 The app has no Dock icon and no window: look for the gauge icon in the menu bar and click it to
 open the panel. Without a team the app still runs, but the panel warns that the widget cannot read
