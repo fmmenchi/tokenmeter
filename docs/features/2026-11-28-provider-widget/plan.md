@@ -63,3 +63,7 @@ How the [proposal](./proposal.md) is built. The structural decision, a widget co
 
 The widget on a desktop, the Edit sheet with the account picker, a widget already placed after the update, the vibrant rendering
 of the desktop, and the skins on a real widget: they need the app built and run on a Mac.
+
+After the release, on 2026-11-28: the widget was seen on the author's desktop with 0.18.0, after the update from
+0.17.0. A preview copy still registered hid it until `./scripts/preview.sh --done` existed. Not checked one by one: the account
+picker with several accounts and the vibrant rendering.

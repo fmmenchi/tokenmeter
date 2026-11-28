@@ -9,10 +9,10 @@ date: 2026-11-28
 
 One widget per provider or account, with at most two gauges: what is left of each window, and when it resets.
 
-|        |            |
-| :----- | :--------- |
-| Date   | 2026-11-28 |
-| Status | building   |
+|        |                                    |
+| :----- | :--------------------------------- |
+| Date   | 2026-11-28                         |
+| Status | implemented, 2026-11-28, in 0.18.0 |
 
 ## Intent
 
@@ -30,7 +30,7 @@ The feature also updates the welcome wizard, which gets a word on the widget, an
 | Part                | Page                                               | Status                      |
 | :------------------ | :------------------------------------------------- | :-------------------------- |
 | Proposal            | [Proposal](./proposal.md)                          | chosen: gauges, at most two |
-| Implementation plan | [Plan](./plan.md)                                  | approved, building          |
+| Implementation plan | [Plan](./plan.md)                                  | approved, built             |
 | Decisions           | [ADR 0018](../../adr/0018-a-widget-per-account.md) | accepted                    |
 
 ## Related

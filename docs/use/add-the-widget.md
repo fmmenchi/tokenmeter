@@ -47,11 +47,10 @@ The app writes a new snapshot every 60 seconds and asks WidgetKit to reload. The
 schedules itself every 15 minutes, and at each upcoming reset time, so a gauge flips to its reset
 state on time instead of at the next refresh.
 
-:::caution[Not seen on a Mac yet]
-The widget for each account is built and its view was drawn with sample data, but it has not been seen on a desktop yet: the
-account picker in Edit, a widget already placed before the update, and the desktop's muted rendering, which takes the colour out of
-the gauges (the figure stays written), are still to be checked. If it says "Open tokenmeter once to publish usage", see
-[Troubleshooting](./troubleshooting.md).
+:::note[What was seen]
+The widget was seen on the author's desktop with 0.18.0, after the update from 0.17.0. Not checked one by one: the account picker
+in Edit with several accounts, and the desktop's muted rendering, which takes the colour out of the gauges (the figure stays
+written). If it says "Open tokenmeter once to publish usage", see [Troubleshooting](./troubleshooting.md).
 :::
 
 ## Related

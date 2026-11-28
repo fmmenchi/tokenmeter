@@ -7,8 +7,8 @@ sidebar_position: 2
 # Provider widget, proposal
 
 The design that was chosen: one widget per account, with at most two gauges. It was drawn as a canvas in Claude, which is deleted
-once the feature is implemented; this page is what stays. The pictures of the canvas are not here yet: they are exported from it
-before the canvas goes. **Every number is a sample.**
+once the feature is implemented; this page is what stays. The pictures are the built widget's own view, drawn offscreen with
+invented sample data, in place of shots of the canvas. **Every number is a sample.**
 
 ## Why
 
@@ -16,6 +16,10 @@ Today the widget stacks one card per provider. With two the second card does not
 one cuts its lines short. One widget per account fits, and the person places each where they want it.
 
 ## The widget
+
+![The small and the medium widget of a Claude account, light: two gauges, 5 hours and Weekly, with Fable's limit as a thin inner ring in Weekly](./proposal-widget-light.png)
+
+![The same two widgets in the dark appearance](./proposal-widget-dark.png)
 
 - **A header**: the card's title, its plan in a capsule in the medium size, and the age of an old reading on the right ("3h ago").
 - **A gauge per window, two at most**: the window's label above, the figure inside the ring, the reset under it ("in 3h 20m").
@@ -26,6 +30,8 @@ one cuts its lines short. One widget per account fits, and the person places eac
 - **Only the quota and the reset.** Tokens, the moment a window runs out and the stats stay in the panel.
 
 ## States
+
+![Three small widgets: one window only, an old reading with "~" and the age, and no quota yet with "—"](./proposal-widget-states.png)
 
 | State        | What the widget does                                                    |
 | :----------- | :---------------------------------------------------------------------- |
