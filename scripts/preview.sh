@@ -11,6 +11,29 @@ cd "$(dirname "$0")/.."
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 BUILT=.build/xcode/Build/Products/Debug/TokenMeter.app
 PREVIEW="$HOME/Applications/TokenMeter.app"
+INSTALLED=/Applications/TokenMeter.app
+
+# --done ends the preview: the copy left in ~/Applications would hide the installed widget, the same extension twice.
+if [ "${1:-}" = "--done" ]; then
+  pkill -x TokenMeter || true
+  while pgrep -x TokenMeter >/dev/null; do sleep 0.2; done
+  if [ -d "$PREVIEW" ]; then
+    pluginkit -r "$PREVIEW/Contents/PlugIns/TokenMeterWidget.appex" 2>/dev/null || true
+    "$LSREGISTER" -u "$PREVIEW" 2>/dev/null || true
+    rm -rf "$PREVIEW"
+  fi
+  if [ -d "$INSTALLED" ]; then
+    "$LSREGISTER" -f -R "$INSTALLED"
+    pluginkit -a "$INSTALLED/Contents/PlugIns/TokenMeterWidget.appex" 2>/dev/null || true
+    # The widget host keeps the preview's widget until it starts again; launchd restarts it.
+    killall chronod 2>/dev/null || true
+    open "$INSTALLED"
+    echo "Preview removed; $INSTALLED is open again."
+  else
+    echo "Preview removed; nothing is installed in /Applications."
+  fi
+  exit 0
+fi
 
 xcodegen generate -q
 # macOS refuses to change an app bundle that has run ("Operation not permitted"), but lets it be deleted: start clean.
@@ -31,4 +54,4 @@ ditto "$BUILT" "$PREVIEW"
 "$LSREGISTER" -f -R "$PREVIEW"
 pluginkit -a "$PREVIEW/Contents/PlugIns/TokenMeterWidget.appex"
 open "$PREVIEW"
-echo "Opened $PREVIEW. To go back: quit it, delete it and open /Applications/TokenMeter.app."
+echo "Opened $PREVIEW. To go back to the installed app: ./scripts/preview.sh --done"
