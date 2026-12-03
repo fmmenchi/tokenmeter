@@ -10,10 +10,10 @@ date: 2026-12-03
 A provider can reset a window before its time. The stats see it, keep the week as two readings, before and after, and the
 verdict on the plan counts the use of both.
 
-|        |                                           |
-| :----- | :---------------------------------------- |
-| Date   | 2026-12-03                                |
-| Status | in design: proposal chosen, plan proposed |
+|        |                                            |
+| :----- | :----------------------------------------- |
+| Date   | 2026-12-03                                 |
+| Status | in build: plan approved, ADR 0019 accepted |
 
 ## Intent
 
@@ -31,8 +31,8 @@ is what the verdict is about.
 | Part                | Page                                                   | Status                          |
 | :------------------ | :----------------------------------------------------- | :------------------------------ |
 | Proposal            | [Proposal](./proposal.md)                              | chosen: B, one block and a line |
-| Implementation plan | [Plan](./plan.md)                                      | proposed                        |
-| Decisions           | [ADR 0019](../../adr/0019-a-window-can-reset-early.md) | proposed                        |
+| Implementation plan | [Plan](./plan.md)                                      | approved                        |
+| Decisions           | [ADR 0019](../../adr/0019-a-window-can-reset-early.md) | accepted                        |
 
 ## Related
 

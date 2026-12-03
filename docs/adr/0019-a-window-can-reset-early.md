@@ -1,6 +1,6 @@
 # ADR 0019 — A window can reset early
 
-Status: proposed (2026-12-03)
+Status: accepted (2026-12-03)
 
 ## Context
 
