@@ -31,7 +31,8 @@ quota data ([ADR 0001](../adr/0001-app-architecture.md),
 limits, it contains `rate_limits.five_hour` and `rate_limits.seven_day`, each with
 `used_percentage` and `resets_at`. `scripts/claude-statusline.sh` saves that document to
 `~/.tokenmeter/claude-statusline.json`, and the Claude entry of `providers.json` reads the two windows from it. See
-[ADR 0002](../adr/0002-quota-model-and-data-sources.md).
+[ADR 0002](../adr/0002-quota-model-and-data-sources.md). A document without `rate_limits`, or with it `null`, is
+not saved: a session before its first answer would otherwise wipe the last reading of every other session.
 
 The file is only rewritten while a Claude Code session is rendering its status line. Between
 sessions the last values stay, and the panel shows how old they are.

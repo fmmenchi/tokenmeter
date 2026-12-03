@@ -49,10 +49,15 @@ check "account: a bad id is refused" "$(HOME="$h" "$here/install-statusline.sh" 
 
 # The status line script writes one file per account.
 h=$(newhome)
-check "script: the default file" "$(printf '{"a":1}' | HOME="$h" "$here/claude-statusline.sh"; cat "$h/.tokenmeter/claude-statusline.json")" 'tokenmeter{"a":1}'
-check "script: a file per id" "$(printf '{"b":2}' | HOME="$h" "$here/claude-statusline.sh" claude-work >/dev/null; cat "$h/.tokenmeter/claude-work-statusline.json")" '{"b":2}'
-check "script: the default file kept" "$(cat "$h/.tokenmeter/claude-statusline.json")" '{"a":1}'
-check "script: a bad id falls back to claude" "$(printf '{"c":3}' | HOME="$h" "$here/claude-statusline.sh" '../x' >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" '{"c":3}'
+check "script: the default file" "$(printf '{"rate_limits":{"a":1}}' | HOME="$h" "$here/claude-statusline.sh"; cat "$h/.tokenmeter/claude-statusline.json")" 'tokenmeter{"rate_limits":{"a":1}}'
+check "script: a file per id" "$(printf '{"rate_limits":{"b":2}}' | HOME="$h" "$here/claude-statusline.sh" claude-work >/dev/null; cat "$h/.tokenmeter/claude-work-statusline.json")" '{"rate_limits":{"b":2}}'
+check "script: the default file kept" "$(cat "$h/.tokenmeter/claude-statusline.json")" '{"rate_limits":{"a":1}}'
+check "script: a bad id falls back to claude" "$(printf '{"rate_limits":{"c":3}}' | HOME="$h" "$here/claude-statusline.sh" '../x' >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" '{"rate_limits":{"c":3}}'
+l='{"rate_limits":{"seven_day":{"used_percentage":40}}}'
+check "script: a payload with limits is kept" "$(printf '%s' "$l" | HOME="$h" "$here/claude-statusline.sh" >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" "$l"
+check "script: no limits leaves the last reading" "$(printf '{"model":{}}' | HOME="$h" "$here/claude-statusline.sh"; cat "$h/.tokenmeter/claude-statusline.json")" "tokenmeter$l"
+check "script: null limits leave it too" "$(printf '{"rate_limits":null}' | HOME="$h" "$here/claude-statusline.sh" >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" "$l"
+check "script: spaced JSON is read" "$(printf '{"rate_limits": {"a":1}}' | HOME="$h" "$here/claude-statusline.sh" >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" '{"rate_limits": {"a":1}}'
 
 # No python3 on the PATH: the script must still finish and leave settings.json alone.
 h=$(newhome); mkdir -p "$h/.claude" "$h/bin"
