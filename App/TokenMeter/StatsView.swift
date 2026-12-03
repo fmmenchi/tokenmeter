@@ -96,7 +96,8 @@ private struct StatsCard: View {
             if let stats, stats.since != nil || stats.windows.contains(where: { $0.closed > 0 }) {
                 let windows = stats.windows.filter { windowNames.contains($0.name) }
                 if isExpanded {
-                    VerdictBox(verdict: UsageStats.verdict(windows))
+                    VerdictBox(verdict: UsageStats.verdict(windows),
+                               early: windows.flatMap(\.resetEarly).max { $0.resetsAt < $1.resetsAt })
                     if weeklyUnknown { WeeklyUnknownNotice() }
                 }
                 ForEach(windows, id: \.windowMinutes) {
@@ -233,6 +234,22 @@ private struct ModelList: View {
 struct VerdictBox: View {
     @Environment(\.barsDisplay) private var display
     let verdict: Verdict
+    /// The newest window of the range that reset early: the verdict counted its use before and after (ADR 0019).
+    var early: WindowOutcome?
+
+    /// "The week of Dec 1 had an early reset: 58% used before it and 12% after, 70% in all."
+    private var earlyText: String? {
+        guard let early, early.resetEarly else { return nil }
+        let percent: (Double) -> String = { "\(Int($0.rounded()))%" }
+        let start = early.resetsAt.addingTimeInterval(-Double(early.windowMinutes) * 60)
+        let which = early.windowMinutes < UsageStats.shortWindow
+            ? "The 5-hour window of \(start.formatted(.dateTime.month(.abbreviated).day().hour().minute()))"
+            : "The week of \(start.formatted(.dateTime.month(.abbreviated).day()))"
+        let resets = early.usedBefore.count > 1 ? "\(early.usedBefore.count) early resets" : "an early reset"
+        let before = early.usedBefore.map(percent).joined(separator: " and ")
+        return "\(which) had \(resets): \(before) used before and \(percent(early.usedSeen)) after, "
+            + "\(percent(early.usedInAll)) in all."
+    }
 
     private func label(_ name: String) -> String { name == "5h" ? "5-hour" : name == "7d" ? "weekly" : name }
 
@@ -287,6 +304,9 @@ struct VerdictBox: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headline).font(.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(.caption2).captionColour().fixedSize(horizontal: false, vertical: true)
+                if let earlyText {
+                    Text(earlyText).font(.caption2).captionColour().fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(8)
