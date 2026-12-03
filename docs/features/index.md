@@ -40,12 +40,11 @@ are [ADRs](../adr), and its overview links them.
 | [What's new](./2026-11-16-whats-new/index.md): after an update with new features, a card in the panel says them and opens their list                                         | 2026-11-16 | [Overview](./2026-11-16-whats-new/index.md), [Proposal](./2026-11-16-whats-new/proposal.md), [Plan](./2026-11-16-whats-new/plan.md)                                                 |
 | [Quota in the menu bar](./2026-11-17-menu-bar-quota/index.md): a figure per card beside the gauge, in the panel's order                                                      | 2026-11-18 | [Overview](./2026-11-17-menu-bar-quota/index.md), [Proposal](./2026-11-17-menu-bar-quota/proposal.md), [Plan](./2026-11-17-menu-bar-quota/plan.md)                                  |
 | [Provider widget](./2026-11-28-provider-widget/index.md): one widget per account, at most two gauges, a model's limit inside its window                                      | 2026-11-28 | [Overview](./2026-11-28-provider-widget/index.md), [Proposal](./2026-11-28-provider-widget/proposal.md), [Plan](./2026-11-28-provider-widget/plan.md)                               |
+| [Early reset](./2026-12-03-early-reset/index.md): a window reset before its time, seen in the stats and the verdict                                                          | 2026-12-03 | [Overview](./2026-12-03-early-reset/index.md), [Proposal](./2026-12-03-early-reset/proposal.md), [Implementation plan](./2026-12-03-early-reset/plan.md)                            |
 
 ## In design and build
 
-| Feature                                                                                                             | Date       | Pages                                                                                                                                                    |
-| :------------------------------------------------------------------------------------------------------------------ | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Early reset](./2026-12-03-early-reset/index.md): a window reset before its time, seen in the stats and the verdict | 2026-12-03 | [Overview](./2026-12-03-early-reset/index.md), [Proposal](./2026-12-03-early-reset/proposal.md), [Implementation plan](./2026-12-03-early-reset/plan.md) |
+No features are currently in design or build.
 
 ## The pattern: from idea to implemented
 
