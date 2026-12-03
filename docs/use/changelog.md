@@ -8,9 +8,12 @@ sidebar_position: 10
 
 What changed in each version, newest first. The update window shows the notes of the version it offers, taken from this page, and links here for the rest.
 
-## Unreleased {#unreleased}
+## 0.19.0 {#v0-19-0}
+
+Released on 2026-12-03.
 
 - **Early resets in the stats.** When a provider resets a window before its time, the stats keep it as one block, filled to what was left since the reset, with a line where it stood before and `*` under its figure. The suggestion counts what the window used before and after, added up, so a reset no longer hides a week that reached the ceiling, nor makes a full week look empty ([Reading the Stats](./stats.md#the-verdict)).
+- **The Weekly no longer goes blank when a Claude session starts.** A session that had not answered yet sent the status line no limits, and it wiped the reading of the others: the Weekly said "unknown" until another session answered. The status line now keeps the last reading that had limits ([Enable the Claude Quota](./enable-claude-quota.md)).
 
 ## 0.18.0 {#v0-18-0}
 
