@@ -6,7 +6,8 @@ import TokenMeterCore
 /// for a longer one. The figure of a block is in the reading chosen for the bars: written under each weekly block while there is
 /// room (up to 14, one under each day of the 5 hours), otherwise in a label of the app's own that shows as soon as the pointer is on the block, because the system's
 /// tooltip comes too late. Every block has a label for VoiceOver. A block of a window the app did not see is dashed: nothing is made
-/// up for the gap.
+/// up for the gap. A window that reset early (ADR 0019) is one block, filled to its figure since the reset, outlined, with a line
+/// where it stood before; its figure has a `*`, and a note under the strip says the newest one.
 struct WindowStrip: View {
     let stats: WindowStats
     let range: StatsRange
@@ -44,8 +45,33 @@ struct WindowStrip: View {
                 Spacer()
                 summary
             }
-            if showsStrip { strip }
+            if showsStrip {
+                strip
+                if let early = stats.resetEarly.first, let note = earlyNote(early) {
+                    Text(note).font(.caption2).captionColour().fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
+    }
+
+    /// The figure of a window before its last early reset, in the reading chosen ("42% left").
+    private func figureBefore(_ outcome: WindowOutcome) -> String? {
+        outcome.usedBefore.last.map { display.figure(remaining: max(0, 100 - $0) / 100) }
+    }
+
+    /// "Reset early Dec 3 · 42% left before it", for the label of a block that reset early.
+    private func earlyLine(_ outcome: WindowOutcome) -> String? {
+        guard let before = figureBefore(outcome) else { return nil }
+        let when = outcome.resetEarlyAt.map { " \($0.formatted(dayFormat))" } ?? ""
+        let times = outcome.usedBefore.count > 1 ? " \(outcome.usedBefore.count) times, last" : ""
+        return "Reset early\(times)\(when) · \(before) before it"
+    }
+
+    /// The note under the strip for the newest window of the range that reset early.
+    private func earlyNote(_ outcome: WindowOutcome) -> String? {
+        guard let before = figureBefore(outcome), let when = outcome.resetEarlyAt else { return nil }
+        let unit = isShort ? "window" : "week"
+        return "* Reset early on \(when.formatted(dayFormat)). The \(unit) counts from there; \(before) before it."
     }
 
     @ViewBuilder private var summary: some View {
@@ -53,10 +79,12 @@ struct WindowStrip: View {
             Text("not observed").font(.caption2).captionColour()
         } else if stats.hits > 0 {
             let last = stats.lastHit.map { " · last \($0.formatted(dayFormat))" } ?? ""
-            Text("reached \(ceiling) \(stats.hits) of \(stats.closed)\(last)").font(.caption2.weight(.semibold))
+            let early = CommandOutput.resetEarlyText(stats.resetEarly.count)
+            Text("reached \(ceiling) \(stats.hits) of \(stats.closed)\(last)\(early)").font(.caption2.weight(.semibold))
                 .foregroundStyle(skin?.middle ?? Color.orange)
         } else {
-            Text("never reached \(ceiling) in \(stats.closed)").font(.caption2).captionColour()
+            Text("never reached \(ceiling) in \(stats.closed)\(CommandOutput.resetEarlyText(stats.resetEarly.count))").font(.caption2)
+                .captionColour()
         }
     }
 
@@ -109,7 +137,8 @@ struct WindowStrip: View {
         let when = isShort ? outcome.resetsAt.formatted(.dateTime.month(.abbreviated).day().hour().minute())
             : outcome.resetsAt.formatted(dayFormat)
         let figure = display.figure(remaining: outcome.leftAtMost / 100)
-        return outcome.approximate ? "\(when) · \(figure) (approx)" : "\(when) · \(figure)"
+        let first = outcome.approximate ? "\(when) · \(figure) (approx)" : "\(when) · \(figure)"
+        return earlyLine(outcome).map { "\(first)\n\($0)" } ?? first
     }
 
     /// The figure of each weekly block, under it: the number in the reading chosen, `–` for a week the app did not see.
@@ -119,7 +148,8 @@ struct WindowStrip: View {
                 Group {
                     if let outcome = slot.outcome {
                         let percent = display.percent(remaining: outcome.leftAtMost / 100)
-                        Text("\(outcome.approximate ? "~" : "")\(percent)").font(.caption2.weight(.bold)).monospacedDigit()
+                        Text("\(outcome.approximate ? "~" : "")\(percent)\(outcome.resetEarly ? "*" : "")")
+                            .font(.caption2.weight(.bold)).monospacedDigit()
                     } else {
                         Text("–").font(.caption2).captionColour()
                     }
@@ -154,6 +184,12 @@ struct WindowStrip: View {
         }
     }
 
+    /// The outline of a block whose window reset early, just outside it.
+    private func earlyOutline(cornerRadius: Double) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius + 1).stroke(skin?.text ?? Color.primary, lineWidth: 1).padding(-1.5)
+            .allowsHitTesting(false)
+    }
+
     /// Shows the label while the pointer is on the block, and rings it.
     private func pointing<Shape: InsettableShape>(_ id: String, _ text: String, at position: Double, rise: Double? = nil,
                                                   in shape: Shape, enabled: Bool = true) -> some ViewModifier {
@@ -179,6 +215,7 @@ struct WindowStrip: View {
                             let level = day.count - 1 - row
                             RoundedRectangle(cornerRadius: 2).fill(tint(outcome)).opacity(outcome.approximate ? 0.55 : 1)
                                 .frame(height: 8)
+                                .overlay { if outcome.resetEarly { earlyOutline(cornerRadius: 2) } }
                                 .modifier(pointing("5h-\(outcome.resetsAt.timeIntervalSince1970)", tip(outcome),
                                                    at: (Double(index) + 0.5) / Double(days.count), rise: Double(level * 10 + 8),
                                                    in: RoundedRectangle(cornerRadius: 2)))
@@ -202,9 +239,18 @@ struct WindowStrip: View {
                     Rectangle().fill(Color.primary.opacity(0.15))
                     Rectangle().fill(tint(outcome)).frame(height: proxy.size.height * fraction)
                         .opacity(outcome.approximate ? 0.55 : 1)
+                    if let before = outcome.usedBefore.last {
+                        // Where the window stood before its last early reset: a line with a halo of the panel, so it cuts
+                        // through the fill in every colour.
+                        let level = display.fraction(remaining: max(0, 100 - before) / 100)
+                        Rectangle().fill(skin?.text ?? Color.primary).frame(height: 2)
+                            .background(Rectangle().fill(skin?.panel ?? Color(nsColor: .windowBackgroundColor)).padding(.vertical, -1))
+                            .offset(y: -min(max(proxy.size.height * level - 1, 0), proxy.size.height - 2))
+                    }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 3))
+            .overlay { if outcome.resetEarly { earlyOutline(cornerRadius: 3) } }
             .modifier(pointing("w-\(slot.endsAt.timeIntervalSince1970)", tip(outcome), at: position,
                                in: RoundedRectangle(cornerRadius: 3), enabled: hovers))
             .accessibilityElement().accessibilityLabel(tip(outcome))

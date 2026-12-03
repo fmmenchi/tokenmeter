@@ -128,7 +128,7 @@ public enum CommandOutput {
     }
 
     /// " · reset early once", " · reset early 3 times", or nothing (ADR 0019).
-    static func resetEarlyText(_ count: Int) -> String {
+    public static func resetEarlyText(_ count: Int) -> String {
         switch count {
         case 0: ""
         case 1: " · reset early once"
