@@ -292,4 +292,76 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertEqual(UsageStats.crossProviders([providerStats(.claude, [])]), [])
         XCTAssertEqual(UsageStats.crossProviders([]), [])
     }
+
+    // MARK: An early reset (ADR 0019)
+
+    /// A reading of one moment, so the store can tell an early reset: `daysBeforeEnd` before the window's reset.
+    private func seen(resetsDaysAgo: Double, percent: Double, daysBeforeEnd: Double) -> UsageStore.Reading {
+        let resets = now.addingTimeInterval(-resetsDaysAgo * day)
+        let at = resets.addingTimeInterval(-daysBeforeEnd * day)
+        return UsageStore.Reading(provider: .claude, windowMinutes: week, resetsAt: resets, usedPercent: percent,
+                                  firstObserved: at, lastObserved: at, source: "live")
+    }
+
+    private func weekly(_ store: UsageStore) -> WindowStats {
+        UsageStats.stats(for: .claude, windows: [week], families: rules, store: store, range: .quarter, now: now,
+                         calendar: calendar).windows[0]
+    }
+
+    func testAWindowThatResetEarlyShowsItsFigureSinceAndCountsItsUseInAll() throws {
+        let store = try store()
+        store.upsert([seen(resetsDaysAgo: 1, percent: 58, daysBeforeEnd: 5)])
+        store.upsert([seen(resetsDaysAgo: 1, percent: 2, daysBeforeEnd: 4), seen(resetsDaysAgo: 1, percent: 12, daysBeforeEnd: 0.01)])
+        let window = weekly(store)
+        XCTAssertEqual(window.closed, 1, "one window, in two parts")
+        let outcome = try XCTUnwrap(window.outcomes.first)
+        XCTAssertEqual(outcome.usedSeen, 12, "the figure is the part after the reset")
+        XCTAssertEqual(outcome.leftAtMost, 88)
+        XCTAssertEqual(outcome.usedBefore, [58])
+        XCTAssertEqual(outcome.usedInAll, 70)
+        XCTAssertEqual(outcome.resetEarlyAt, now.addingTimeInterval(-5 * day))
+        XCTAssertFalse(outcome.approximate, "the last part was seen near the end")
+        XCTAssertEqual(window.lowestLeft, 30, "the verdict reads what was left of the window in all")
+        XCTAssertEqual(window.resetEarly.count, 1)
+    }
+
+    func testAWindowWithOnePartCountsAsBefore() throws {
+        let store = try store()
+        store.upsert([seen(resetsDaysAgo: 1, percent: 40, daysBeforeEnd: 3), seen(resetsDaysAgo: 1, percent: 60, daysBeforeEnd: 0.01)])
+        let outcome = try XCTUnwrap(weekly(store).outcomes.first)
+        XCTAssertEqual(outcome.usedSeen, 60)
+        XCTAssertEqual(outcome.usedInAll, 60)
+        XCTAssertFalse(outcome.resetEarly)
+        XCTAssertTrue(weekly(store).resetEarly.isEmpty)
+    }
+
+    func testTheCeilingIsReachedByTheUseInAllOfAWindowThatResetEarly() {
+        let saved = WindowOutcome(windowMinutes: week, resetsAt: now, usedSeen: 40, approximate: false, usedBefore: [60])
+        XCTAssertTrue(saved.hit, "60 before and 40 after: without the reset the plan would have stopped it")
+        XCTAssertEqual(saved.leftInAll, 0, "never under 0")
+        XCTAssertEqual(saved.leftAtMost, 60, "the strip still draws what was left since the reset")
+        let under = WindowOutcome(windowMinutes: week, resetsAt: now, usedSeen: 30, approximate: false, usedBefore: [60])
+        XCTAssertFalse(under.hit)
+    }
+
+    func testEarlyResetsCanMakeMoveUpAndNoLongerMakeMoveDown() throws {
+        let store = try store()
+        for weeksAgo in 0..<4 {
+            let resets = 1 + Double(weeksAgo) * 7
+            store.upsert([seen(resetsDaysAgo: resets, percent: 70, daysBeforeEnd: 5)])
+            store.upsert([seen(resetsDaysAgo: resets, percent: 0, daysBeforeEnd: 4),
+                          seen(resetsDaysAgo: resets, percent: 30, daysBeforeEnd: 0.01)])
+        }
+        let window = weekly(store)
+        XCTAssertEqual(window.closed, 4)
+        XCTAssertEqual(window.hits, 4, "each week used 100% in all")
+        XCTAssertEqual(UsageStats.verdict([window]).word, .moveUp,
+                       "read by the part after each reset, 70% was left every week: that said Move down")
+    }
+
+    func testAWindowThatResetEarlyTwiceAddsUpEveryPart() {
+        let outcome = WindowOutcome(windowMinutes: week, resetsAt: now, usedSeen: 5, approximate: false, usedBefore: [50, 30])
+        XCTAssertEqual(outcome.usedInAll, 85)
+        XCTAssertFalse(outcome.hit)
+    }
 }

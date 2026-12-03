@@ -12,6 +12,8 @@ public struct WhatsNewEntry: Equatable, Sendable {
 /// has features is released.
 public enum WhatsNew {
     public static let entries: [WhatsNewEntry] = [
+        WhatsNewEntry(version: "0.19.0", title: "Early resets in the stats",
+                      detail: "When a provider resets a window before its time, the stats keep the week as one block with a line where it stood before, and the suggestion counts what you used before and after."),
         WhatsNewEntry(version: "0.18.0", title: "A widget for each account",
                       detail: "Each account can have its own widget: its windows as two gauges, a model's limit inside its window. Right-click a widget and choose Edit to pick the account."),
         WhatsNewEntry(version: "0.17.0", title: "The quota in the menu bar",
