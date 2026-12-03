@@ -19,16 +19,29 @@ public enum StatsRange: String, CaseIterable, Sendable {
 public struct WindowOutcome: Equatable, Sendable {
     public let windowMinutes: Int
     public let resetsAt: Date
-    /// The highest percentage seen. The window may have gone higher after the last reading, never lower.
+    /// The highest percentage seen since the window's last reset. The window may have gone higher after the last reading, never
+    /// lower.
     public let usedSeen: Double
     /// True when the last reading was a good while before the window ended, so it may have ended higher.
     public let approximate: Bool
+    /// The highest percentage of each part before an early reset, the first first; empty for a window that reset on time
+    /// (ADR 0019).
+    public var usedBefore: [Double] = []
+    /// When the last early reset happened, nil for a window that reset on time.
+    public var resetEarlyAt: Date? = nil
 
-    /// At most this much was left at the end.
+    /// At most this much was left at the end: the figure of the strip, since the last reset.
     public var leftAtMost: Double { max(0, 100 - usedSeen) }
+    /// What the window used in all, before and after its early resets: what the verdict counts (ADR 0019).
+    public var usedInAll: Double { usedBefore.reduce(usedSeen, +) }
+    /// At most this much was left of the window as a whole, for the verdict: never under 0.
+    public var leftInAll: Double { max(0, 100 - usedInAll) }
+    /// True when the window reset before its time at least once.
+    public var resetEarly: Bool { !usedBefore.isEmpty }
     /// The ceiling was reached, or near enough: at `UsageStats.ceilingUsed` the plan is already rationed, and a reading is a
-    /// sample, so the window most likely went higher. Missing it is possible; inventing it is not.
-    public var hit: Bool { usedSeen >= UsageStats.ceilingUsed }
+    /// sample, so the window most likely went higher. Missing it is possible; inventing it is not. A window that reset early
+    /// counts its use in all: without the reset the plan would have stopped it there.
+    public var hit: Bool { usedInAll >= UsageStats.ceilingUsed }
 }
 
 /// One block of the strip of a window of a day or longer: when its window ends, and how it ended when the app saw it end.
@@ -49,6 +62,8 @@ public struct WindowStats: Equatable, Sendable {
     public let lowestLeft: Double?
     /// How many of those windows were seen long before their end, so they may have ended with less.
     public let approximate: Int
+    /// The windows of the range that reset early, newest first (ADR 0019).
+    public var resetEarly: [WindowOutcome] = []
 
     /// The name the window has in the snapshot ("5h", "7d"), so a view labels it as it labels the cards.
     public var name: String { ConfiguredSource.label(minutes: windowMinutes) }
@@ -203,14 +218,19 @@ public enum UsageStats {
            start == nil || recent > start! {
             start = recent
         }
-        return readings
+        let kept = readings
             .filter { $0.windowMinutes == windowMinutes && $0.scope == nil && $0.resetsAt <= now && (start == nil || $0.resetsAt >= start!) }
-            .sorted { $0.resetsAt > $1.resetsAt }
-            .map { reading in
-                let gap = reading.lastObserved.map { reading.resetsAt.timeIntervalSince($0) }
+        // A window is its parts, one more for each early reset (ADR 0019): the figure and its freshness are the last part's.
+        return Dictionary(grouping: kept, by: \.resetsAt)
+            .sorted { $0.key > $1.key }
+            .map { resetsAt, parts in
+                let ordered = parts.sorted { ($0.startedAt ?? .distantPast) < ($1.startedAt ?? .distantPast) }
+                let last = ordered[ordered.count - 1]
+                let gap = last.lastObserved.map { resetsAt.timeIntervalSince($0) }
                 let approximate = gap.map { $0 > approximateAfter * Double(windowMinutes) * 60 } ?? true
-                return WindowOutcome(windowMinutes: windowMinutes, resetsAt: reading.resetsAt, usedSeen: reading.usedPercent,
-                                     approximate: approximate)
+                return WindowOutcome(windowMinutes: windowMinutes, resetsAt: resetsAt, usedSeen: last.usedPercent,
+                                     approximate: approximate, usedBefore: ordered.dropLast().map(\.usedPercent),
+                                     resetEarlyAt: ordered.count > 1 ? last.startedAt : nil)
             }
     }
 
@@ -317,7 +337,8 @@ public enum UsageStats {
             let hits = all.filter(\.hit)
             return WindowStats(windowMinutes: minutes, outcomes: all,
                                closed: all.count, hits: hits.count, lastHit: hits.map(\.resetsAt).max(),
-                               lowestLeft: all.map(\.leftAtMost).min(), approximate: all.filter(\.approximate).count)
+                               lowestLeft: all.map(\.leftInAll).min(), approximate: all.filter(\.approximate).count,
+                               resetEarly: all.filter(\.resetEarly))
         }
         return ProviderStats(provider: provider, windows: windowStats,
                              models: breakdown(store.modelTotals(provider: provider, since: start), rules: families,
