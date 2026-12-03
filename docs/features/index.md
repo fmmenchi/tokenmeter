@@ -43,7 +43,9 @@ are [ADRs](../adr), and its overview links them.
 
 ## In design and build
 
-No features are currently in design or build.
+| Feature                                                                                                             | Date       | Pages                                                                                                                                                    |
+| :------------------------------------------------------------------------------------------------------------------ | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Early reset](./2026-12-03-early-reset/index.md): a window reset before its time, seen in the stats and the verdict | 2026-12-03 | [Overview](./2026-12-03-early-reset/index.md), [Proposal](./2026-12-03-early-reset/proposal.md), [Implementation plan](./2026-12-03-early-reset/plan.md) |
 
 ## The pattern: from idea to implemented
 
