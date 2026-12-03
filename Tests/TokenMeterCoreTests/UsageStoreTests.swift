@@ -269,4 +269,94 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [2, 3, 1])
         XCTAssertEqual(store.readings(provider: chatgpt, since: Date(timeIntervalSince1970: 1.5 * day)).map(\.usedPercent), [3, 1])
     }
+
+    // MARK: An early reset (ADR 0019)
+
+    func testAReadingFivePointsLowerSeenLaterStartsANewPart() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 60, first: 600, last: 600, source: "live")])
+        store.upsert([reading(percent: 10, first: 1_200, last: 1_200, source: "live")])
+        let stored = store.readings(provider: chatgpt)
+        XCTAssertEqual(stored.map(\.usedPercent), [60, 10], "the week before the reset keeps its highest, the new part starts low")
+        XCTAssertEqual(stored.map(\.startedAt), [nil, Date(timeIntervalSince1970: 1_200)])
+    }
+
+    func testADropOfLessThanFivePointsIsTheSamePart() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 60, first: 600, last: 600)])
+        store.upsert([reading(percent: 55.5, first: 1_200, last: 1_200)])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [60], "two sources can round apart")
+    }
+
+    func testALowerReadingSeenEarlierJoinsThePartItWasSeenIn() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 60, first: 600, last: 900)])
+        store.upsert([reading(percent: 10, first: 300, last: 300)])
+        let stored = store.readings(provider: chatgpt)
+        XCTAssertEqual(stored.map(\.usedPercent), [60])
+        XCTAssertEqual(stored[0].firstObserved, Date(timeIntervalSince1970: 300))
+    }
+
+    func testAReadingWithNoTimeNeverStartsAPart() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 60, first: 600, last: 600)])
+        store.upsert([reading(percent: 10)])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [60])
+    }
+
+    func testAReadingSeenBeforeTheResetGoesToTheFirstPart() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 60, first: 600, last: 600), reading(percent: 10, first: 1_200, last: 1_200)])
+        store.upsert([reading(percent: 70, first: 900, last: 900), reading(percent: 15, first: 1_800, last: 1_800)])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [70, 15])
+    }
+
+    func testASecondEarlyResetStartsAThirdPart() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 60, first: 600, last: 600)])
+        store.upsert([reading(percent: 10, first: 1_200, last: 1_200)])
+        store.upsert([reading(percent: 40, first: 1_800, last: 1_800)])
+        store.upsert([reading(percent: 2, first: 2_400, last: 2_400)])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [60, 40, 2])
+    }
+
+    func testTheSameReadingsTwiceChangeNothing() throws {
+        let store = try UsageStore(url: try fileURL())
+        let all = [reading(percent: 60, first: 600, last: 600), reading(percent: 10, first: 1_200, last: 1_200),
+                   reading(percent: 12, first: 1_500, last: 1_500)]
+        store.upsert(all)
+        let once = store.readings(provider: chatgpt)
+        store.upsert(all)
+        XCTAssertEqual(store.readings(provider: chatgpt), once)
+        XCTAssertEqual(once.map(\.usedPercent), [60, 12])
+    }
+
+    func testAFileOfVersionThreeKeepsEachReadingAsTheFirstPartOfItsWindow() throws {
+        let url = try fileURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        let sql = """
+            CREATE TABLE messages(provider TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL, model TEXT, input INTEGER NOT NULL,
+              output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, PRIMARY KEY(provider, key)) WITHOUT ROWID;
+            CREATE TABLE readings(provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, resets_at INTEGER NOT NULL,
+              used_percent REAL NOT NULL, first_observed REAL, last_observed REAL, source TEXT NOT NULL,
+              PRIMARY KEY(provider, window_minutes, scope, resets_at)) WITHOUT ROWID;
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+            INSERT INTO readings VALUES('chatgpt', 10080, '', 604800, 64, 100, 200, 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, 'Fable', 604800, 100, 100, 200, 'live');
+            PRAGMA user_version = 3;
+            """
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+
+        let store = try UsageStore(url: url)
+        let stored = store.readings(provider: chatgpt)
+        XCTAssertEqual(stored.map(\.usedPercent), [64, 100], "every reading stays, with its figure")
+        XCTAssertEqual(stored.map(\.startedAt), [nil, nil], "as the first part of its window")
+        XCTAssertEqual(stored.map(\.scope), [nil, "Fable"])
+        store.upsert([reading(percent: 10, first: 300, last: 300)])
+        XCTAssertEqual(store.readings(provider: chatgpt).filter { $0.scope == nil }.map(\.usedPercent), [64, 10],
+                       "and an early reset after the update starts a part")
+    }
 }

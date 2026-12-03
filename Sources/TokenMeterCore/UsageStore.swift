@@ -6,15 +6,18 @@ import SQLite3
 /// A fact is something measured or counted: a *message* with its tokens and, when the source says it, its model, or a *reading*
 /// of a window's percentage. Nothing derived and nothing estimated is stored. Both kinds are inserted under a unique key and
 /// ignored when present, so reading the same file twice changes nothing; a reading keeps the highest percentage, because a
-/// window's percentage does not go down.
+/// window's percentage does not go down, except at an early reset, which starts a new part of the window (ADR 0019).
 ///
 /// One object serialises its calls, so a writer on a background queue and the panel reading do not meet.
 public final class UsageStore: @unchecked Sendable {
-    public static let schemaVersion = 3
+    public static let schemaVersion = 4
     /// Two readings of the same window can name a reset time that differs by a second or two, and a rounding to the minute
     /// splits them when they fall either side of a boundary: those within this many seconds are one window. Different windows
     /// of one length are at least five hours apart.
     static let sameWindowWithin: Int64 = 120
+    /// A reading this many points under the highest of the window's latest part, seen after it, is an early reset (ADR 0019).
+    /// Less is the same part: two sources of one window can round a point apart.
+    public static let earlyResetDrop = 5.0
 
     public struct Message: Equatable, Sendable {
         public let provider: Provider
@@ -33,7 +36,8 @@ public final class UsageStore: @unchecked Sendable {
         }
     }
 
-    /// The highest percentage seen in one window of one provider, from when it was first to when it was last seen.
+    /// The highest percentage seen in one part of a window of one provider, from when it was first to when it was last seen. A
+    /// window has one part, and one more for each early reset (ADR 0019).
     public struct Reading: Equatable, Sendable {
         public let provider: Provider
         public let windowMinutes: Int
@@ -45,9 +49,12 @@ public final class UsageStore: @unchecked Sendable {
         public let lastObserved: Date?
         /// Where it came from, for example `log` or `live`. Not part of what makes a reading the same reading.
         public let source: String
+        /// When the part began: nil for the first part of the window, the time of the early reset for a later one. The store sets
+        /// it; what is upserted is placed by its time of observation.
+        public let startedAt: Date?
 
         public init(provider: Provider, windowMinutes: Int, scope: String? = nil, resetsAt: Date, usedPercent: Double,
-                    firstObserved: Date? = nil, lastObserved: Date? = nil, source: String) {
+                    firstObserved: Date? = nil, lastObserved: Date? = nil, source: String, startedAt: Date? = nil) {
             self.provider = provider
             self.windowMinutes = windowMinutes
             self.scope = scope
@@ -56,6 +63,7 @@ public final class UsageStore: @unchecked Sendable {
             self.firstObserved = firstObserved
             self.lastObserved = lastObserved
             self.source = source
+            self.startedAt = startedAt
         }
     }
 
@@ -158,18 +166,38 @@ public final class UsageStore: @unchecked Sendable {
                   input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
                   PRIMARY KEY(provider, key)) WITHOUT ROWID;
                 CREATE INDEX IF NOT EXISTS messages_by_time ON messages(provider, at);
-                CREATE TABLE IF NOT EXISTS readings(
-                  provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, resets_at INTEGER NOT NULL,
-                  used_percent REAL NOT NULL, first_observed REAL, last_observed REAL, source TEXT NOT NULL,
-                  PRIMARY KEY(provider, window_minutes, scope, resets_at)) WITHOUT ROWID;
+                \(Self.readingsTable("readings"))
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
                 PRAGMA user_version = \(Self.schemaVersion);
                 """)
         } else if version < Self.schemaVersion {
             // From a file of an earlier version: the table of what was last read, which that version did not have.
             try exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
-            try exec("PRAGMA user_version = \(Self.schemaVersion)")
+            // Version 3 and before had one reading for each window: each becomes the first part of its window (ADR 0019).
+            try exec("""
+                BEGIN IMMEDIATE;
+                \(Self.readingsTable("readings_parts"))
+                INSERT INTO readings_parts(provider, window_minutes, scope, resets_at, started_at, used_percent, first_observed,
+                                           last_observed, source)
+                  SELECT provider, window_minutes, scope, resets_at, 0, used_percent, first_observed, last_observed, source FROM readings;
+                DROP TABLE readings;
+                ALTER TABLE readings_parts RENAME TO readings;
+                PRAGMA user_version = \(Self.schemaVersion);
+                COMMIT;
+                """)
         }
+    }
+
+    /// The table of readings: a part of a window is named by its provider, length, scope, reset time and when it began, 0 for the
+    /// first (ADR 0019).
+    private static func readingsTable(_ name: String) -> String {
+        """
+        CREATE TABLE IF NOT EXISTS \(name)(
+          provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, resets_at INTEGER NOT NULL,
+          started_at INTEGER NOT NULL DEFAULT 0, used_percent REAL NOT NULL, first_observed REAL, last_observed REAL,
+          source TEXT NOT NULL,
+          PRIMARY KEY(provider, window_minutes, scope, resets_at, started_at)) WITHOUT ROWID;
+        """
     }
 
     // MARK: What was last read
@@ -293,15 +321,20 @@ public final class UsageStore: @unchecked Sendable {
 
     /// A reading of a window already there keeps the highest percentage, the first time it was seen and the last. A reset time
     /// within two minutes of a window that is there is that window: two readings of one window can differ by a second or two.
+    ///
+    /// A window can reset early (ADR 0019): a reading seen after the last one of the window's latest part, and at least
+    /// `earlyResetDrop` points under its highest, starts a new part from the time it was seen. Any other reading goes to the part
+    /// that was open when it was seen, and to the latest when it has no time: a file read again creates no part.
     public func upsert(_ readings: [Reading]) {
         lock.lock()
         defer { lock.unlock() }
         guard !readings.isEmpty else { return }
         transaction {
             guard let statement = prepare("""
-                INSERT INTO readings(provider, window_minutes, scope, resets_at, used_percent, first_observed, last_observed, source)
-                VALUES(?,?,?,?,?,?,?,?)
-                ON CONFLICT(provider, window_minutes, scope, resets_at) DO UPDATE SET
+                INSERT INTO readings(provider, window_minutes, scope, resets_at, started_at, used_percent, first_observed,
+                                     last_observed, source)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(provider, window_minutes, scope, resets_at, started_at) DO UPDATE SET
                   used_percent = MAX(used_percent, excluded.used_percent),
                   first_observed = CASE WHEN excluded.first_observed IS NULL THEN first_observed
                                         WHEN first_observed IS NULL THEN excluded.first_observed
@@ -312,20 +345,51 @@ public final class UsageStore: @unchecked Sendable {
                 """) else { return }
             defer { sqlite3_finalize(statement) }
             for item in readings {
+                let scope = item.scope ?? ""
+                let rounded = Self.minute(item.resetsAt)
+                let resets = existingReset(item.provider.rawValue, item.windowMinutes, scope, near: rounded) ?? rounded
+                let started = part(for: item, of: parts(item.provider.rawValue, item.windowMinutes, scope, resets))
                 sqlite3_reset(statement)
                 bind(statement, 1, item.provider.rawValue)
                 sqlite3_bind_int64(statement, 2, Int64(item.windowMinutes))
-                bind(statement, 3, item.scope ?? "")
-                let resets = Self.minute(item.resetsAt)
-                sqlite3_bind_int64(statement, 4, existingReset(item.provider.rawValue, item.windowMinutes, item.scope ?? "",
-                                                                near: resets) ?? resets)
-                sqlite3_bind_double(statement, 5, item.usedPercent)
-                bind(statement, 6, item.firstObserved)
-                bind(statement, 7, item.lastObserved)
-                bind(statement, 8, item.source)
+                bind(statement, 3, scope)
+                sqlite3_bind_int64(statement, 4, resets)
+                sqlite3_bind_int64(statement, 5, started)
+                sqlite3_bind_double(statement, 6, item.usedPercent)
+                bind(statement, 7, item.firstObserved)
+                bind(statement, 8, item.lastObserved)
+                bind(statement, 9, item.source)
                 sqlite3_step(statement)
             }
         }
+    }
+
+    /// One part of a window as stored: when it began (0 for the first), its highest percentage and when it was last seen.
+    struct Part: Equatable {
+        let started: Int64
+        let used: Double
+        let last: Double?
+    }
+
+    /// The parts of one window, the first first.
+    private func parts(_ provider: String, _ window: Int, _ scope: String, _ resets: Int64) -> [Part] {
+        rows("""
+            SELECT started_at, used_percent, last_observed FROM readings
+            WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at = ? ORDER BY started_at
+            """, binds: [provider, Double(window), scope, Double(resets)]) {
+            Part(started: sqlite3_column_int64($0, 0), used: sqlite3_column_double($0, 1),
+                 last: sqlite3_column_type($0, 2) == SQLITE_NULL ? nil : sqlite3_column_double($0, 2))
+        }
+    }
+
+    /// The start of the part a reading belongs to: a new one at an early reset, else the part open when it was seen.
+    func part(for reading: Reading, of parts: [Part]) -> Int64 {
+        guard let latest = parts.last else { return 0 }
+        guard let seen = (reading.firstObserved ?? reading.lastObserved)?.timeIntervalSince1970 else { return latest.started }
+        if let last = latest.last, seen > last, reading.usedPercent <= latest.used - Self.earlyResetDrop {
+            return max(Self.minute(Date(timeIntervalSince1970: seen)), latest.started + 60)
+        }
+        return parts.last { Double($0.started) <= seen }?.started ?? parts[0].started
     }
 
     private static func minute(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 / 60).rounded()) * 60 }
@@ -377,15 +441,17 @@ public final class UsageStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return rows("""
-            SELECT window_minutes, scope, resets_at, used_percent, first_observed, last_observed, source FROM readings
-            WHERE provider = ? AND resets_at >= ? ORDER BY resets_at
+            SELECT window_minutes, scope, resets_at, used_percent, first_observed, last_observed, source, started_at FROM readings
+            WHERE provider = ? AND resets_at >= ? ORDER BY resets_at, started_at
             """, binds: [provider.rawValue, since?.timeIntervalSince1970 ?? -1e18]) { statement in
             Reading(provider: provider, windowMinutes: Int(sqlite3_column_int64(statement, 0)),
                     scope: sqlite3_column_text(statement, 1).map(String.init(cString:)).flatMap { $0.isEmpty ? nil : $0 },
                     resetsAt: Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 2))),
                     usedPercent: sqlite3_column_double(statement, 3),
                     firstObserved: Self.date(statement, 4), lastObserved: Self.date(statement, 5),
-                    source: String(cString: sqlite3_column_text(statement, 6)))
+                    source: String(cString: sqlite3_column_text(statement, 6)),
+                    startedAt: sqlite3_column_int64(statement, 7) == 0 ? nil
+                        : Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 7))))
         }
     }
 
