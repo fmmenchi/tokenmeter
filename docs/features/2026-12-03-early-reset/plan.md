@@ -23,9 +23,13 @@ How the [proposal](./proposal.md) is built. The structural decision, a window ma
   parts, the line is the part just before the last; the label names the count ("reset early twice").
 - **The summary** of a window adds "reset early once" or "reset early N times" when the range has any.
 - **The verdict's second line** says the sum when a window with parts is in the range, in the words of the proposal.
-- **The command line** prints the figure of the last part and "reset early" for such a window.
+- **The command line** adds "reset early once" (twice, N times) to a window's line, and `resetEarly`, a count, to each window of
+  `stats --json`. It prints no figure of a single window, so there is none to change (built so: the plan first said a figure).
 - **The 5 hours** take the same rules in the core. Their day columns draw a block per window, so a window with parts is one block,
-  with the line, like the weekly.
+  outlined and labelled like the weekly, without the line: at 8 points tall it has no room for one (built so).
+- **What's new** gets an entry for the version that brings it, 0.19.0 (added on Fabio's word, 2026-12-03).
+- **The welcome wizard** does not change: its stats and suggestion pages explain the strips and the four words, and an early reset is
+  a rare case that the stats explain where it happens.
 
 ## Where each thing goes
 
@@ -50,9 +54,10 @@ The panel, the widget, the menu bar and the notices read the current quota and a
 | 6   | `feat(core): a closed window counts the use of its parts` | `UsageStats.swift`, `UsageStatsTests.swift`                        |
 | 7   | `feat(core): the command line says an early reset`        | `CommandOutput.swift`, `CommandOutputTests.swift`                  |
 | 8   | `feat(app): the strip draws an early reset`               | `StatsStrips.swift`                                                |
-| 9   | `feat(app): the stats card says an early reset`           | `StatsView.swift`                                                  |
-| 10  | `docs(use): the stats and an early reset`                 | `docs/use/stats.md`, `docs/develop/data-sources.md`, the changelog |
-| 11  | Reconciliation, on a `docs/` branch after the merge       | see below                                                          |
+| 9   | `feat(app): the verdict says an early reset`              | `StatsView.swift`                                                  |
+| 10  | `feat(core): what's new says the early reset`             | `WhatsNew.swift`                                                   |
+| 11  | `docs(use): the stats and an early reset`                 | `docs/use/stats.md`, `docs/develop/data-sources.md`, the changelog |
+| 12  | Reconciliation, on a `docs/` branch after the merge       | see below                                                          |
 
 ## Tests
 
@@ -62,14 +67,15 @@ The panel, the widget, the menu bar and the notices read the current quota and a
 - **The stats.** A window with one part counts as today. With parts: the figure is the last part's, the use is the sum, the
   ceiling is reached from a sum of 95, what was left is never under 0, and approximate follows the last part. A week saved by an
   early reset can make Move up; a week left nearly empty by one no longer makes Move down.
-- **The command line.** The last part's figure and "reset early".
+- **The command line.** "reset early once" in the text and `resetEarly` in the JSON.
 
 Gate: `pnpm run check` at each commit, which builds the app and the widget, unsigned.
 
 ## Not verified here
 
 The strip on screen, the label on pointing and the line over each colour of fill, in both appearances and the five skins: they
-need the app built and run (`./scripts/preview.sh`). Whether Codex resets early: seen for Claude only, once. A week reset early
+need the app built and run (`./scripts/preview.sh`). The app's strip draws the line in the skin's text colour with a halo of the
+panel's colour (the window background in System), not checked against the render of the proposal. Whether Codex resets early: seen for Claude only, once. A week reset early
 before the update stays as it was stored, with its highest figure: the time of the drop was not kept.
 
 ## Reconciliation
