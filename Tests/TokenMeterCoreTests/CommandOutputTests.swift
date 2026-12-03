@@ -72,4 +72,21 @@ final class CommandOutputTests: XCTestCase {
         let text = CommandOutput.statsText(stats, titles: [Provider(rawValue: "claude"): "Claude"], range: .month)
         XCTAssertTrue(text.contains("the models with a price: ≈ $20.00"))
     }
+
+    func testTheStatsSayHowManyWindowsResetEarly() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let early = WindowOutcome(windowMinutes: 10_080, resetsAt: now, usedSeen: 12, approximate: false, usedBefore: [58])
+        let weekly = WindowStats(windowMinutes: 10_080, outcomes: [early], closed: 5, hits: 0, lastHit: nil, lowestLeft: 30,
+                                 approximate: 0, resetEarly: [early])
+        let stats = [ProviderStats(provider: Provider(rawValue: "claude"), windows: [weekly], models: UsageStats.breakdown([], rules: []),
+                                   since: nil)]
+        let text = CommandOutput.statsText(stats, titles: [Provider(rawValue: "claude"): "Claude"], range: .month)
+        XCTAssertTrue(text.contains("Weekly: reached 95% in 0 of 5 · reset early once"), text)
+        let data = try CommandOutput.statsJSON(stats, titles: [Provider(rawValue: "claude"): "Claude"], range: .month)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let window = try XCTUnwrap(((object["providers"] as? [[String: Any]])?.first?["windows"] as? [[String: Any]])?.first)
+        XCTAssertEqual(window["resetEarly"] as? Int, 1)
+        XCTAssertEqual(CommandOutput.resetEarlyText(3), " · reset early 3 times")
+        XCTAssertEqual(CommandOutput.resetEarlyText(0), "")
+    }
 }

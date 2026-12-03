@@ -127,6 +127,16 @@ public enum CommandOutput {
         }
     }
 
+    /// " · reset early once", " · reset early 3 times", or nothing (ADR 0019).
+    static func resetEarlyText(_ count: Int) -> String {
+        switch count {
+        case 0: ""
+        case 1: " · reset early once"
+        case 2: " · reset early twice"
+        default: " · reset early \(count) times"
+        }
+    }
+
     static func dollars(_ value: Double) -> String {
         value >= 100 ? "$\(Int(value.rounded()))" : String(format: "$%.2f", value)
     }
@@ -140,7 +150,7 @@ public enum CommandOutput {
             for window in provider.windows {
                 let name = window.name == "5h" ? "5 hours" : window.name == "7d" ? "Weekly" : window.name
                 lines.append(window.closed == 0 ? "  \(name): not observed"
-                    : "  \(name): reached 95% in \(window.hits) of \(window.closed)")
+                    : "  \(name): reached 95% in \(window.hits) of \(window.closed)" + resetEarlyText(window.resetEarly.count))
             }
             let models = provider.models.shown + provider.models.more + (provider.models.other.map { [$0] } ?? [])
             for model in models {
@@ -160,6 +170,8 @@ public enum CommandOutput {
             let name: String
             let closed: Int
             let reachedCeiling: Int
+            /// How many of the closed windows reset before their time (ADR 0019).
+            let resetEarly: Int
         }
 
         struct Model: Encodable {
@@ -191,7 +203,8 @@ public enum CommandOutput {
             return StatsJSON.ProviderEntry(
                 id: provider.provider.rawValue, title: titles[provider.provider] ?? provider.provider.rawValue,
                 suggestion: word(UsageStats.verdict(provider.windows).word),
-                windows: provider.windows.map { StatsJSON.Window(name: $0.name, closed: $0.closed, reachedCeiling: $0.hits) },
+                windows: provider.windows.map { StatsJSON.Window(name: $0.name, closed: $0.closed, reachedCeiling: $0.hits,
+                                                                 resetEarly: $0.resetEarly.count) },
                 models: models.map { StatsJSON.Model(name: $0.name, tokens: $0.tokens, share: $0.fraction, costUSD: $0.cost) },
                 costUSD: provider.models.cost, costIsPartial: provider.models.costIsPartial)
         }
