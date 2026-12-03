@@ -8,6 +8,10 @@ sidebar_position: 10
 
 What changed in each version, newest first. The update window shows the notes of the version it offers, taken from this page, and links here for the rest.
 
+## Unreleased {#unreleased}
+
+- **Early resets in the stats.** When a provider resets a window before its time, the stats keep it as one block, filled to what was left since the reset, with a line where it stood before and `*` under its figure. The suggestion counts what the window used before and after, added up, so a reset no longer hides a week that reached the ceiling, nor makes a full week look empty ([Reading the Stats](./stats.md#the-verdict)).
+
 ## 0.18.0 {#v0-18-0}
 
 Released on 2026-11-28.

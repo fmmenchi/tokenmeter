@@ -62,10 +62,14 @@ The logs are not the only past. The CLIs prune theirs, and Claude's quota percen
 it sees into a small SQLite file, `~/Library/Application Support/TokenMeter/usage.sqlite`
 ([ADR 0010](../adr/0010-the-usage-store.md)), and the stats are drawn from that file only.
 
-| Fact    | Holds                                                                                                                     | Comes from                                                                       |
-| :------ | :------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------- |
-| Message | provider, a key that is unique for the provider, time, the model when the log says it, four counts                        | the usage lines of the logs, with the same `dedupeBy` as the bars                |
-| Reading | provider, window length, what it applies to, time of reset, the highest percentage seen, first and last time seen, source | the windows a log reported (Codex), and the status line and usage copy of Claude |
+| Fact    | Holds                                                                                                                                          | Comes from                                                                       |
+| :------ | :--------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
+| Message | provider, a key that is unique for the provider, time, the model when the log says it, four counts                                             | the usage lines of the logs, with the same `dedupeBy` as the bars                |
+| Reading | provider, window length, what it applies to, time of reset, when its part began, the highest percentage seen, first and last time seen, source | the windows a log reported (Codex), and the status line and usage copy of Claude |
+
+A window has one part, and one more for each early reset: a reading seen after the last one of the window's latest part, at least
+5 points under its highest, starts a part from the time it was seen; any other reading joins the part open when it was seen
+([ADR 0019](../adr/0019-a-window-can-reset-early.md)). The stats show a window by its last part and count the use of all of them.
 
 Both are inserted under their key and ignored when present, so a second read, a restart or another copy of the app adds nothing,
 and a reading keeps the highest percentage because a window's percentage does not go down. Nothing derived and nothing estimated is

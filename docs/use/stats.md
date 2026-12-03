@@ -45,6 +45,12 @@ when the app saw it at **95% used** or more: a reading is a sample, and at 95% t
 Move up says the ceiling is reached often. It does not say which plan to take, because the size of the other plans is not known, and
 it never looks at tokens. The counts, the 95%, the 15% and the 60% are a choice and not a measurement.
 
+A provider can **reset a window early**, before its time: the reset time stays and the percentage drops. The app keeps that window
+as one block in two parts, before and after the reset, and the verdict counts what was used in both, added up: a week that used 58%
+before an early reset and 12% after used 70%, and it reaches the ceiling when that sum is 95% or more. Without the reset the plan
+would have stopped you there, and read by the part after the reset alone the week would look nearly unused. The verdict says so in
+one more line. A drop of less than 5 points is not a reset: two sources of one window can round a point apart.
+
 When the weekly limit is not known yet, as Claude's is before the first reply of a session, a notice under the verdict says so: the
 verdict is drawn from the 5 hours alone and may change when the weekly figure arrives.
 
@@ -63,6 +69,8 @@ running from left to right:
 | The label of a block                                                 | Point at a block and its date and **at most** what was left, the highest use the app saw in it, appear at once above it: `Nov 5, 3:00 PM · 0% left`, or `100% used` on Used. A window read early ends in `(approx)`.                                          |
 | `reached 95% 1 of 4 · last Oct 27`                                   | In how many of the windows in the strip the ceiling was reached (95% used or more), and when it last was.                                                                                                                                                     |
 | `never reached 95% in 4`                                             | The windows the app saw, none of which went to 95%.                                                                                                                                                                                                           |
+| A block outlined, with a line across it and `*` under it             | A window that reset early: filled to what was left since the reset, the line where it stood before. Its label says when it reset and what was left before; the note under the strip says it for the newest one.                                               |
+| `· reset early once`                                                 | How many windows of the strip reset early.                                                                                                                                                                                                                    |
 | `The quota is kept since Nov 2, 2026, the tokens since Jul 10, 2026` | The tokens come from logs that go back months; the quota only from the first time the app read it. A dashed block before that date says so in its label: nobody could have seen that window.                                                                  |
 | `not observed`                                                       | The app saw no window of that length end. Nothing is made up for the gap.                                                                                                                                                                                     |
 
