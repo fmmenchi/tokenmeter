@@ -70,7 +70,9 @@ it sees into a small SQLite file, `~/Library/Application Support/TokenMeter/usag
 
 A window has one part, and one more for each early reset: a reading seen after the last one of the window's latest part, at least
 5 points under its highest, starts a part from the time it was seen; any other reading joins the part open when it was seen
-([ADR 0019](../adr/0019-a-window-can-reset-early.md)). The stats show a window by its last part and count the use of all of them.
+([ADR 0019](../adr/0019-a-window-can-reset-early.md)). The stats show a window by its last part and count the use of all of them. A part
+is a reset once it has lasted an hour: before that, a reading back above the part before less 5 points joins the two again, because
+the drop was an old figure and not a reset ([ADR 0020](../adr/0020-an-early-reset-is-confirmed.md)).
 
 Both are inserted under their key and ignored when present, so a second read, a restart or another copy of the app adds nothing,
 and a reading keeps the highest percentage because a window's percentage does not go down. Nothing derived and nothing estimated is

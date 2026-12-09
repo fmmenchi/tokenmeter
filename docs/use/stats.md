@@ -49,7 +49,9 @@ A provider can **reset a window early**, before its time: the reset time stays a
 as one block in two parts, before and after the reset, and the verdict counts what was used in both, added up: a week that used 58%
 before an early reset and 12% after used 70%, and it reaches the ceiling when that sum is 95% or more. Without the reset the plan
 would have stopped you there, and read by the part after the reset alone the week would look nearly unused. The verdict says so in
-one more line. A drop of less than 5 points is not a reset: two sources of one window can round a point apart.
+one more line. A drop of less than 5 points is not a reset: two sources of one window can round a point apart. Nor is a drop that
+comes back within the hour: a Claude session that was idle can send an old figure again, and the next reading puts the window
+back as it was.
 
 When the weekly limit is not known yet, as Claude's is before the first reply of a session, a notice under the verdict says so: the
 verdict is drawn from the 5 hours alone and may change when the weekly figure arrives.
