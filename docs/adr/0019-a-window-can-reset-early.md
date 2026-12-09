@@ -1,6 +1,6 @@
 # ADR 0019 — A window can reset early
 
-Status: accepted (2026-12-03)
+Status: accepted (2026-12-03); the rule that starts a part is completed by [ADR 0020](./0020-an-early-reset-is-confirmed.md)
 
 ## Context
 
@@ -46,7 +46,7 @@ within a part.
 - The migration cannot split a window already stored, because the time of the drop was not kept: a week reset early before the
   update stays one part, with its highest figure.
 - A drop of 5 points or more that is not a reset would start a part: a provider that corrects a figure downwards, or two sources of
-  one window that disagree by that much. Not seen so far.
+  one window that disagree by that much. Not seen so far (seen on 2026-12-09: [ADR 0020](./0020-an-early-reset-is-confirmed.md)).
 - Not verified: whether Codex resets early, and whether it keeps the reset time when it does; seen for Claude only, once.
 - Another proposed ADR on an unmerged branch (`docs/provider-capabilities-adr`) carries the number 0018, which `main` has used
-  since; whichever is merged second takes the next free number.
+  since; whichever is merged second takes the next free number (0021 after ADR 0020).
