@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tokenmeter 0.19.1</title>
+<style>
+  /* Colours are given for both appearances: the web view of the update window does not always follow the system on its own. */
+  :root { color-scheme: light dark; --text: #1d1d1f; --back: #ffffff; --link: #0a60d6; --code: rgba(0, 0, 0, 0.07); }
+  @media (prefers-color-scheme: dark) { :root { --text: #f5f5f7; --back: #1e1e1e; --link: #4da3ff; --code: rgba(255, 255, 255, 0.14); } }
+  html { background: var(--back); }
+  body { font: 13px/1.5 -apple-system, "SF Pro", system-ui, sans-serif; margin: 0; padding: 16px 20px 24px; color: var(--text); background: var(--back); }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  p, li { margin: 0 0 8px; }
+  ul { padding-left: 20px; margin: 0 0 8px; }
+  code { font: 12px ui-monospace, "SF Mono", monospace; padding: 1px 4px; border-radius: 4px; background: var(--code); }
+  a { color: var(--link); }
+  .all { margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>tokenmeter 0.19.1</h1>
+<p>Released on 2026-12-09.</p>
+<ul><li><strong>The Weekly no longer falls back to an old figure.</strong> With several Claude sessions open, one that was idle, or resumed and not yet answered, sent its old limits again and replaced the figure of the session at work: the Weekly could read 30% while <code>/usage</code> said 37%. The status line now lets a session replace another's figure only after a new answer of its own (<a href="https://fmmenchi.github.io/tokenmeter/use/enable-claude-quota">Enable the Claude Quota</a>).</li><li><strong>An old figure is no longer counted as an early reset.</strong> Since 0.19.0 each of those drops became a part of the week in the stats, and the suggestion added them up. A drop that comes back within the hour is now not a reset, and the weeks already kept are put back together at the first launch; a real early reset stays (Reading the Stats).</li></ul>
+<p class="all"><a href="https://fmmenchi.github.io/tokenmeter/use/changelog">The whole changelog</a></p>
+</body>
+</html>

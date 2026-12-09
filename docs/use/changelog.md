@@ -8,6 +8,13 @@ sidebar_position: 10
 
 What changed in each version, newest first. The update window shows the notes of the version it offers, taken from this page, and links here for the rest.
 
+## 0.19.1 {#v0-19-1}
+
+Released on 2026-12-09.
+
+- **The Weekly no longer falls back to an old figure.** With several Claude sessions open, one that was idle, or resumed and not yet answered, sent its old limits again and replaced the figure of the session at work: the Weekly could read 30% while `/usage` said 37%. The status line now lets a session replace another's figure only after a new answer of its own ([Enable the Claude Quota](./enable-claude-quota.md)).
+- **An old figure is no longer counted as an early reset.** Since 0.19.0 each of those drops became a part of the week in the stats, and the suggestion added them up. A drop that comes back within the hour is now not a reset, and the weeks already kept are put back together at the first launch; a real early reset stays ([Reading the Stats](./stats.md#the-verdict)).
+
 ## 0.19.0 {#v0-19-0}
 
 Released on 2026-12-03.
