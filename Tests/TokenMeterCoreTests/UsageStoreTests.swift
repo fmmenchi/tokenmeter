@@ -359,4 +359,75 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertEqual(store.readings(provider: chatgpt).filter { $0.scope == nil }.map(\.usedPercent), [64, 10],
                        "and an early reset after the update starts a part")
     }
+
+    // MARK: A drop that was not a reset (ADR 0020)
+
+    func testAPartThatComesBackWithinTheHourJoinsThePartBefore() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 40, first: 600, last: 600, source: "live")])
+        store.upsert([reading(percent: 26, first: 1_200, last: 1_200, source: "live")])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [40, 26], "a part while it lasts")
+        store.upsert([reading(percent: 41, first: 1_260, last: 1_260, source: "live")])
+        let stored = store.readings(provider: chatgpt)
+        XCTAssertEqual(stored.map(\.usedPercent), [41], "an old figure sent again, then the real one: one part")
+        XCTAssertEqual(stored.map(\.startedAt), [nil])
+        XCTAssertEqual(stored[0].firstObserved, Date(timeIntervalSince1970: 600))
+        XCTAssertEqual(stored[0].lastObserved, Date(timeIntervalSince1970: 1_260))
+    }
+
+    func testAPartStillLowWithinTheHourStays() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 40, first: 600, last: 600)])
+        store.upsert([reading(percent: 26, first: 1_200, last: 1_200)])
+        store.upsert([reading(percent: 35, first: 1_500, last: 1_500)])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [40, 35], "35 is still 5 points under 40")
+    }
+
+    func testAPartThatComesBackAfterTheHourIsAReset() throws {
+        let store = try UsageStore(url: try fileURL())
+        store.upsert([reading(percent: 64, first: 600, last: 600)])
+        store.upsert([reading(percent: 10, first: 1_200, last: 1_200)])
+        store.upsert([reading(percent: 66, first: 1_200 + 3_660, last: 1_200 + 3_660)])
+        XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [64, 66])
+    }
+
+    func testAFileOfVersionFourPutsTheFalsePartsOfAWindowBackTogether() throws {
+        let url = try fileURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        let day = 86_400
+        let sql = """
+            CREATE TABLE messages(provider TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL, model TEXT, input INTEGER NOT NULL,
+              output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, PRIMARY KEY(provider, key)) WITHOUT ROWID;
+            CREATE TABLE readings(provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, resets_at INTEGER NOT NULL,
+              started_at INTEGER NOT NULL DEFAULT 0, used_percent REAL NOT NULL, first_observed REAL, last_observed REAL,
+              source TEXT NOT NULL, PRIMARY KEY(provider, window_minutes, scope, resets_at, started_at)) WITHOUT ROWID;
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), 0, 64, 100, \(2 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), \(2 * day), 40, \(2 * day), \(3 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), \(3 * day), 45, \(3 * day), \(4 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), \(4 * day), 80, \(4 * day), \(6 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), \(6 * day), 70, \(6 * day), \(6 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(14 * day), 0, 34, \(7 * day), \(8 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(14 * day), \(8 * day), 38, \(8 * day), \(8 * day + 600), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(14 * day), \(8 * day + 660), 40, \(8 * day + 660), \(9 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, 'Fable', \(7 * day), 0, 100, 100, \(2 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, 'Fable', \(7 * day), \(2 * day), 100, \(2 * day), \(6 * day), 'live');
+            PRAGMA user_version = 4;
+            """
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+
+        let store = try UsageStore(url: url)
+        let stored = store.readings(provider: chatgpt)
+        let week = stored.filter { $0.scope == nil && $0.resetsAt == Date(timeIntervalSince1970: TimeInterval(7 * day)) }
+        XCTAssertEqual(week.map(\.usedPercent), [64, 80], "the reset stays, the drops after it and the single reading join")
+        XCTAssertEqual(week.map(\.startedAt), [nil, Date(timeIntervalSince1970: TimeInterval(2 * day))])
+        XCTAssertEqual(week.last?.lastObserved, Date(timeIntervalSince1970: TimeInterval(6 * day)))
+        let next = stored.filter { $0.scope == nil && $0.resetsAt == Date(timeIntervalSince1970: TimeInterval(14 * day)) }
+        XCTAssertEqual(next.map(\.usedPercent), [40], "a week of false parts is one part with its highest")
+        XCTAssertEqual(stored.filter { $0.scope == "Fable" }.map(\.usedPercent), [100, 100], "a scoped limit is left as it is")
+        XCTAssertEqual(try UsageStore.readOnly(url: url).readings(provider: chatgpt).count, stored.count, "and the file is of this version")
+    }
 }

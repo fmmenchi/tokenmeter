@@ -6,11 +6,11 @@ import SQLite3
 /// A fact is something measured or counted: a *message* with its tokens and, when the source says it, its model, or a *reading*
 /// of a window's percentage. Nothing derived and nothing estimated is stored. Both kinds are inserted under a unique key and
 /// ignored when present, so reading the same file twice changes nothing; a reading keeps the highest percentage, because a
-/// window's percentage does not go down, except at an early reset, which starts a new part of the window (ADR 0019).
+/// window's percentage does not go down, except at an early reset, which starts a new part of the window (ADR 0019, 0020).
 ///
 /// One object serialises its calls, so a writer on a background queue and the panel reading do not meet.
 public final class UsageStore: @unchecked Sendable {
-    public static let schemaVersion = 4
+    public static let schemaVersion = 5
     /// Two readings of the same window can name a reset time that differs by a second or two, and a rounding to the minute
     /// splits them when they fall either side of a boundary: those within this many seconds are one window. Different windows
     /// of one length are at least five hours apart.
@@ -18,6 +18,9 @@ public final class UsageStore: @unchecked Sendable {
     /// A reading this many points under the highest of the window's latest part, seen after it, is an early reset (ADR 0019).
     /// Less is the same part: two sources of one window can round a point apart.
     public static let earlyResetDrop = 5.0
+    /// A part that began this many seconds ago or less is not yet a reset: a reading back within `earlyResetDrop` points of
+    /// the part before puts the two together again, because the drop was an old figure and not a reset (ADR 0020).
+    public static let earlyResetConfirmedAfter: TimeInterval = 3600
 
     public struct Message: Equatable, Sendable {
         public let provider: Provider
@@ -170,7 +173,7 @@ public final class UsageStore: @unchecked Sendable {
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
                 PRAGMA user_version = \(Self.schemaVersion);
                 """)
-        } else if version < Self.schemaVersion {
+        } else if version < 4 {
             // From a file of an earlier version: the table of what was last read, which that version did not have.
             try exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
             // Version 3 and before had one reading for each window: each becomes the first part of its window (ADR 0019).
@@ -185,6 +188,9 @@ public final class UsageStore: @unchecked Sendable {
                 PRAGMA user_version = \(Self.schemaVersion);
                 COMMIT;
                 """)
+        } else if version == 4 {
+            foldFalseParts()
+            try exec("PRAGMA user_version = \(Self.schemaVersion)")
         }
     }
 
@@ -198,6 +204,51 @@ public final class UsageStore: @unchecked Sendable {
           source TEXT NOT NULL,
           PRIMARY KEY(provider, window_minutes, scope, resets_at, started_at)) WITHOUT ROWID;
         """
+    }
+
+    /// Version 4 started a part at every drop of `earlyResetDrop` points, and a Claude session that sent its old limits again
+    /// made one each time (ADR 0020). This puts back together what the time of the return, which was not kept, cannot tell
+    /// apart now: in a window with no scope, a part that reached the part before less `earlyResetDrop` points, or was seen for
+    /// under `earlyResetConfirmedAfter`, joins it. A scoped limit comes from the account's own figures and is left as it is.
+    private func foldFalseParts() {
+        struct Row {
+            let provider: String, window: Int64, resets: Int64, started: Int64
+            var used: Double, first: Double?, last: Double?
+        }
+        let rows = rows("""
+            SELECT provider, window_minutes, resets_at, started_at, used_percent, first_observed, last_observed FROM readings
+            WHERE scope = '' ORDER BY provider, window_minutes, resets_at, started_at
+            """) { statement -> Row in
+            Row(provider: String(cString: sqlite3_column_text(statement, 0)), window: sqlite3_column_int64(statement, 1),
+                resets: sqlite3_column_int64(statement, 2), started: sqlite3_column_int64(statement, 3),
+                used: sqlite3_column_double(statement, 4), first: Self.date(statement, 5)?.timeIntervalSince1970,
+                last: Self.date(statement, 6)?.timeIntervalSince1970)
+        }
+        transaction {
+            var kept: Row?
+            for row in rows {
+                guard var before = kept, before.provider == row.provider, before.window == row.window,
+                      before.resets == row.resets else {
+                    kept = row
+                    continue
+                }
+                let seenFor = row.first.flatMap { first in row.last.map { $0 - first } } ?? 0
+                guard row.used > before.used - Self.earlyResetDrop || seenFor < Self.earlyResetConfirmedAfter else {
+                    kept = row
+                    continue
+                }
+                before.used = max(before.used, row.used)
+                before.first = [before.first, row.first].compactMap { $0 }.min()
+                before.last = [before.last, row.last].compactMap { $0 }.max()
+                run("DELETE FROM readings WHERE provider = ? AND window_minutes = ? AND scope = '' AND resets_at = ? AND started_at = ?",
+                    [row.provider, row.window, row.resets, row.started])
+                run("""
+                    UPDATE readings SET used_percent = ?, first_observed = ?, last_observed = ?
+                    WHERE provider = ? AND window_minutes = ? AND scope = '' AND resets_at = ? AND started_at = ?
+                    """, [before.used, before.first, before.last, before.provider, before.window, before.resets, before.started])
+                kept = before
+            }
+        }
     }
 
     // MARK: What was last read
@@ -325,6 +376,9 @@ public final class UsageStore: @unchecked Sendable {
     /// A window can reset early (ADR 0019): a reading seen after the last one of the window's latest part, and at least
     /// `earlyResetDrop` points under its highest, starts a new part from the time it was seen. Any other reading goes to the part
     /// that was open when it was seen, and to the latest when it has no time: a file read again creates no part.
+    ///
+    /// A part is a reset once it has lasted `earlyResetConfirmedAfter` (ADR 0020): before that, a reading back within
+    /// `earlyResetDrop` points of the part before joins the two again.
     public func upsert(_ readings: [Reading]) {
         lock.lock()
         defer { lock.unlock() }
@@ -348,7 +402,18 @@ public final class UsageStore: @unchecked Sendable {
                 let scope = item.scope ?? ""
                 let rounded = Self.minute(item.resetsAt)
                 let resets = existingReset(item.provider.rawValue, item.windowMinutes, scope, near: rounded) ?? rounded
-                let started = part(for: item, of: parts(item.provider.rawValue, item.windowMinutes, scope, resets))
+                var known = parts(item.provider.rawValue, item.windowMinutes, scope, resets)
+                if let joined = joined(known, by: item) {
+                    let dropped = known[known.count - 1]
+                    run("DELETE FROM readings WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at = ? AND started_at = ?",
+                        [item.provider.rawValue, Int64(item.windowMinutes), scope, resets, dropped.started])
+                    run("""
+                        UPDATE readings SET used_percent = ?, last_observed = ?
+                        WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at = ? AND started_at = ?
+                        """, [joined.used, joined.last, item.provider.rawValue, Int64(item.windowMinutes), scope, resets, joined.started])
+                    known = known.dropLast(2) + [joined]
+                }
+                let started = part(for: item, of: known)
                 sqlite3_reset(statement)
                 bind(statement, 1, item.provider.rawValue)
                 sqlite3_bind_int64(statement, 2, Int64(item.windowMinutes))
@@ -390,6 +455,17 @@ public final class UsageStore: @unchecked Sendable {
             return max(Self.minute(Date(timeIntervalSince1970: seen)), latest.started + 60)
         }
         return parts.last { Double($0.started) <= seen }?.started ?? parts[0].started
+    }
+
+    /// The latest two parts as one, when `reading` shows the latest was not a reset: seen within `earlyResetConfirmedAfter` of
+    /// its start, and back within `earlyResetDrop` points of the part before (ADR 0020).
+    func joined(_ parts: [Part], by reading: Reading) -> Part? {
+        guard parts.count >= 2, let seen = (reading.firstObserved ?? reading.lastObserved)?.timeIntervalSince1970 else { return nil }
+        let latest = parts[parts.count - 1], before = parts[parts.count - 2]
+        guard seen >= Double(latest.started) - 60, seen - Double(latest.started) <= Self.earlyResetConfirmedAfter,
+              reading.usedPercent > before.used - Self.earlyResetDrop else { return nil }
+        return Part(started: before.started, used: max(before.used, latest.used),
+                    last: [before.last, latest.last].compactMap { $0 }.max())
     }
 
     private static func minute(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 / 60).rounded()) * 60 }
