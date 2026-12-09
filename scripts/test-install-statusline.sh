@@ -59,6 +59,26 @@ check "script: no limits leaves the last reading" "$(printf '{"model":{}}' | HOM
 check "script: null limits leave it too" "$(printf '{"rate_limits":null}' | HOME="$h" "$here/claude-statusline.sh" >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" "$l"
 check "script: spaced JSON is read" "$(printf '{"rate_limits": {"a":1}}' | HOME="$h" "$here/claude-statusline.sh" >/dev/null; cat "$h/.tokenmeter/claude-statusline.json")" '{"rate_limits": {"a":1}}'
 
+# Several sessions write one file: a session with no answer since its last write does not replace another session's limits.
+h=$(newhome); f="$h/.tokenmeter/claude-statusline.json"
+say() { printf '{"session_id":"%s","cost":{"total_api_duration_ms":%s},"rate_limits":{"seven_day":{"used_percentage":%s}}}' "$1" "$2" "$3" | HOME="$h" "$here/claude-statusline.sh" >/dev/null; }
+used() { sed 's/.*"used_percentage":\([0-9]*\).*/\1/' "$f"; }
+say idle 500 26
+check "sessions: the first payload is kept" "$(used)" 26
+say live 900 40
+check "sessions: a session with a new answer replaces it" "$(used)" 40
+say idle 500 26
+check "sessions: an idle session does not bring its old limits back" "$(used)" 40
+say resumed 0 26
+check "sessions: nor does a session with no answer yet" "$(used)" 40
+say live 900 41
+check "sessions: the last writer rewrites its own file" "$(used)" 41
+say idle 700 35
+check "sessions: a lower figure from a new answer is written" "$(used)" 35
+say idle 0 35; say live 900 41; say idle 120 42
+check "sessions: a resumed session counts from 0 again" "$(used)" 42
+check "sessions: one note per session" "$(ls "$h/.tokenmeter/claude-statusline.sessions" | wc -l | tr -d ' ')" 2
+
 # No python3 on the PATH: the script must still finish and leave settings.json alone.
 h=$(newhome); mkdir -p "$h/.claude" "$h/bin"
 echo '{"model":"sonnet"}' > "$h/.claude/settings.json"

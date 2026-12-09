@@ -34,6 +34,15 @@ limits, it contains `rate_limits.five_hour` and `rate_limits.seven_day`, each wi
 [ADR 0002](../adr/0002-quota-model-and-data-sources.md). A document without `rate_limits`, or with it `null`, is
 not saved: a session before its first answer would otherwise wipe the last reading of every other session.
 
+Every session of an account writes that one file, and each sends the limits it got with its own last answer: a session
+that is idle, or resumed and not yet answered, sends old ones again whenever it draws its status line (seen on 2026-12-09
+with Claude Code 2.1.340: a session resumed twelve hours before, with no answer since, wrote 26% over the 40% of a session
+at work). So the script lets a session replace what another wrote only when its `cost.total_api_duration_ms` is above 0
+and differs from the one of its last write, kept in `~/.tokenmeter/claude-statusline.sessions/<session_id>`; with no
+new answer it rewrites the file only when the file is its own. A lower figure that comes with a new answer is written:
+a provider can lower a limit. A note of a session not written for 30 days is removed. A document without a session or
+that figure is saved as before.
+
 The file is only rewritten while a Claude Code session is rendering its status line. Between
 sessions the last values stay, and the panel shows how old they are.
 
