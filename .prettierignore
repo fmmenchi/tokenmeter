@@ -6,3 +6,5 @@ apps/docusaurus/.docusaurus
 .vscode/
 apps/docusaurus/static/release-notes
 .claude/worktrees
+# Reviews and their briefs are kept as they were written
+.agents/reviews/20*
