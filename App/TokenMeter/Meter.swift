@@ -129,6 +129,9 @@ final class Meter {
     private var lastDetection: Date?
     private var lastUsageRefresh: Date?
     private var isRefreshingUsage = false
+    /// What the Antigravity CLI last answered, by entry (ADR 0022): a reading that is not from a file, held here (ADR 0021).
+    private var antigravityLive = AntigravityAccounts.Live()
+    private var isFillingAntigravity = false
     /// The last outcome of what the app tried, kept so a failure is a problem and not only a line in Console (ADR 0005). Nil is good,
     /// or not asked yet.
     private var providersFileError: String?
@@ -194,10 +197,36 @@ final class Meter {
         defer { isRefreshing = false }
         let collector = collector
         detectProblemsIfDue()
-        base = await Task.detached { collector.snapshot() }.value
+        let live = antigravityLive.forCollector
+        base = await Task.detached { collector.snapshot(live: live) }.value
         publish()
         refreshClaudeUsageIfDue(userInitiated: userInitiated)
+        fillAntigravityIfDue(userInitiated: userInitiated)
         ingestInBackground()
+    }
+
+    /// ADR 0022: the quota of the Antigravity CLI comes from `agy usage --json`, run in the background every ten minutes and
+    /// when the person refreshes, never twice in a minute, as the fill's schedule says (ADR 0021), once for the one login of
+    /// the Mac and recorded for each Antigravity entry. The CLI reads its own credentials; tokenmeter handles none. A run
+    /// that answers takes a new reading at once; one that fails keeps the last reading, so the card stays and says its age.
+    private func fillAntigravityIfDue(userInitiated: Bool) {
+        guard !isFillingAntigravity else { return }
+        let fill = AntigravityUsageFill()
+        let integrations = makeIntegrations()
+        let known = providers
+        isFillingAntigravity = true
+        Task(priority: .utility) {
+            defer { isFillingAntigravity = false }
+            // Before the first detection the entries are not read yet: read them, off the main actor, rather than wait a minute.
+            let configured = known.isEmpty ? await Task.detached(priority: .utility) { Self.loadProviders().providers }.value : known
+            let entries = AntigravityAccounts.entries(in: configured, integrations: integrations).map { Provider(rawValue: $0.id) }
+            let now = Date()
+            guard antigravityLive.isDue(for: entries, schedule: fill.schedule, asked: userInitiated, now: now) else { return }
+            let result = await fill.fill(FillRequest(since: now.addingTimeInterval(-WindowSpec.week.duration), now: now, asked: userInitiated))
+            antigravityLive.record(result, for: entries, at: now)
+            Self.log.info("Antigravity fill: \(String(describing: result.outcome), privacy: .public)")
+            if result.outcome == .updated { await refresh() }
+        }
     }
 
     /// ADR 0015, amended on 2026-11-10: Claude Code writes each model's limit into `~/.claude.json` when it runs `/usage`, so
@@ -243,8 +272,9 @@ final class Meter {
                     lastStatsAt = Date()
                 }
             }
+            let live = antigravityLive.readings
             let computed = await Task.detached(priority: .utility) { () -> [StatsRange: [ProviderStats]]? in
-                let read = ingestor.ingest()
+                let read = ingestor.ingest(live: live)
                 return read.messages > 0 || due ? Self.computeStats(store: usageStore) : nil
             }.value
             if let computed {
@@ -500,7 +530,7 @@ final class Meter {
     }
 
     private func makeIntegrations() -> Integrations {
-        Integrations([ClaudeIntegration(script: claudeScript, enabled: autoSetUpClaude), CodexIntegration()])
+        Integrations([ClaudeIntegration(script: claudeScript, enabled: autoSetUpClaude), CodexIntegration(), AntigravityIntegration()])
     }
 
     /// ADR 0005: in the background at utility priority, at most every 10 minutes between changes.
