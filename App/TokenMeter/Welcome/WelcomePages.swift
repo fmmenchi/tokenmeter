@@ -57,7 +57,7 @@ extension WelcomeState.Page {
         case .whereItLives:
             "It lives in the menu bar: click the gauge icon to see how much of your Claude and ChatGPT plans is left. A small dot on the icon means something needs a look: a problem the panel lists, or an update to install."
         case .bars:
-            "Green is plenty left, orange under 40%, red under 15%. The figure says how much is left; if you would rather read how much is used, change it in Settings, in General. tokenmeter reads the files that Claude Code and the Codex CLI leave on this Mac, with no API calls, no login and no key, so the bars update as you use them: at the first launch, until you do, they stay empty."
+            "Green is plenty left, orange under 40%, red under 15%. The figure says how much is left; if you would rather read how much is used, change it in Settings, in General. tokenmeter reads the files that Claude Code and the Codex CLI leave on this Mac and asks the Antigravity CLI for its quota, with no API calls, no login and no key of its own, so the bars update as you use them: at the first launch, until you do, they stay empty."
         case .tick:
             "Where the bar would be at a steady use. If the bar ends before it, the quota runs out before the reset. With Show on the bars on Used the bar fills the other way, and the mark with it: then the bar that ends after the mark is the one that runs out."
         case .buttons:
@@ -67,7 +67,7 @@ extension WelcomeState.Page {
         case .suggestion:
             "The word at the top of a provider's card is the app's suggestion: Wait, Stay, Move up or Move down. It comes from the quota percentages only, the 5-hour windows and the weekly ones, and never looks at tokens. Move up says 95% is reached often; it does not say which plan to take."
         case .accounts:
-            "A work account and a personal one? Each is a folder that Claude Code or the Codex CLI reads. Name it in providers.json and it gets a card of its own, with its own bars and history. When a folder nobody named is found, the panel says so, and Add it gives it a card."
+            "A work account and a personal one? Each is a folder that Claude Code or the Codex CLI reads, or the login of the Antigravity CLI on this Mac. Name it in providers.json and it gets a card of its own, with its own bars and history. When a folder nobody named is found, the panel says so, and Add it gives it a card."
         case .widget:
             "Put tokenmeter on the desktop or in Notification Center: one widget for each account, with how much is left of its windows as two gauges. A thin inner ring is a model's own limit inside its window. Right-click the desktop, choose Edit Widgets and search tokenmeter; to pick the account, right-click the widget and choose Edit."
         case .settings:
