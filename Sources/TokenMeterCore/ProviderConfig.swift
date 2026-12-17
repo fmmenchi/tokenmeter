@@ -305,20 +305,25 @@ public struct ProviderConfigFile: Decodable, Sendable {
 public enum AccountTool: String, CaseIterable, Sendable {
     case claudeCode
     case codexCLI
+    /// The Antigravity CLI (ADR 0022): one login for the Mac, no folder of the account's own to name.
+    case antigravityCLI
 
     /// The id of the seed entry that is this tool's template.
     public var seedID: String {
         switch self {
         case .claudeCode: "claude"
         case .codexCLI: "chatgpt"
+        case .antigravityCLI: "antigravity"
         }
     }
 
-    /// The folder the tool reads when nothing points it elsewhere.
+    /// The folder the tool reads when nothing points it elsewhere. For the Antigravity CLI the folder it keeps its state in,
+    /// only to tell that it is installed: an entry never names it.
     public var defaultHome: String {
         switch self {
         case .claudeCode: "~/.claude"
         case .codexCLI: "~/.codex"
+        case .antigravityCLI: "~/.gemini/antigravity-cli"
         }
     }
 
@@ -326,6 +331,16 @@ public enum AccountTool: String, CaseIterable, Sendable {
         switch self {
         case .claudeCode: "Claude Code"
         case .codexCLI: "Codex CLI"
+        case .antigravityCLI: "Antigravity CLI"
+        }
+    }
+
+    /// Whether an account of this tool is a folder a person can choose (ADR 0014); false for a tool with one login for the Mac,
+    /// whose entry has no `home` (ADR 0022).
+    public var hasFolder: Bool {
+        switch self {
+        case .claudeCode, .codexCLI: true
+        case .antigravityCLI: false
         }
     }
 }
