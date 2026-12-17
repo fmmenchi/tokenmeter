@@ -49,6 +49,7 @@ struct StatsView: View {
                 let shares = UsageStats.crossProviders(meter.stats.filter { shown.contains($0.provider) })
                 if shares.count > 0 {
                     AllProvidersCard(shares: shares, titles: Dictionary(uniqueKeysWithValues: snapshot.providers.map { ($0.provider, $0.title) }),
+                                     uncounted: snapshot.providers.filter { !$0.countsTokens }.map(\.title),
                                      isExpanded: open == Meter.allProvidersCard,
                                      onToggle: { meter.toggleStatsDetail(Meter.allProvidersCard, defaultOpen: first) })
                 }
@@ -67,8 +68,9 @@ private struct StatsCard: View {
     let isExpanded: Bool
     let onToggle: () -> Void
 
-    /// The windows the provider has now: a plan without the 5 hours does not list them.
-    private var windowNames: Set<String> { Set(snapshot.windows.map(\.window).filter { $0.scope == nil }.map(\.name)) }
+    /// The windows the provider has now, by id: a plan without the 5 hours does not list them, and a card with groups of models
+    /// lists each group's (ADR 0022).
+    private var windowIDs: Set<String> { Set(snapshot.windows.map(\.window).filter { $0.scope == nil }.map(\.id)) }
 
     /// The weekly window is there but its figure is not known yet, as Claude's is before a session's first reply.
     private var weeklyUnknown: Bool {
@@ -94,18 +96,27 @@ private struct StatsCard: View {
             .help(isExpanded ? "Hide the detail" : "Show the detail")
             .accessibilityLabel("\(snapshot.title): \(isExpanded ? "hide" : "show") the detail")
             if let stats, stats.since != nil || stats.windows.contains(where: { $0.closed > 0 }) {
-                let windows = stats.windows.filter { windowNames.contains($0.name) }
+                let windows = stats.windows.filter { windowIDs.contains($0.id) }
                 if isExpanded {
                     VerdictBox(verdict: UsageStats.verdict(windows),
                                early: windows.flatMap(\.resetEarly).max { $0.resetsAt < $1.resetsAt })
                     if weeklyUnknown { WeeklyUnknownNotice() }
                 }
-                ForEach(windows, id: \.windowMinutes) {
-                    WindowStrip(stats: $0, range: range, since: stats.quotaSince ?? stats.since, quotaSince: stats.quotaSince,
-                                now: Date(), showsStrip: isExpanded)
+                // The sections of a card with groups of models, as on the panel (ADR 0022); the strips alone without.
+                let groups: [String?] = snapshot.groups.isEmpty ? [nil] : snapshot.groups
+                ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                    if let group { GroupHeader(name: group, isFirst: index == 0) }
+                    ForEach(windows.filter { $0.group == group }, id: \.id) {
+                        WindowStrip(stats: $0, range: range, since: stats.quotaSince ?? stats.since, quotaSince: stats.quotaSince,
+                                    now: Date(), showsStrip: isExpanded)
+                    }
                 }
                 if isExpanded {
                     ModelList(models: stats.models)
+                    if !snapshot.countsTokens {
+                        Text("No tokens are counted: \(snapshot.title) keeps no readable log.").font(.caption2).captionColour()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let line = keptLine(stats) {
                         Text(line).font(.caption2).captionColour().fixedSize(horizontal: false, vertical: true)
                     }
@@ -319,6 +330,8 @@ struct VerdictBox: View {
 private struct AllProvidersCard: View {
     let shares: [ProviderShare]
     let titles: [Provider: String]
+    /// The cards that count no tokens (ADR 0022): not in the share, and said so.
+    var uncounted: [String] = []
     let isExpanded: Bool
     let onToggle: () -> Void
 
@@ -348,6 +361,10 @@ private struct AllProvidersCard: View {
                             modelRow(model, color: shade(rank, base: color(index)))
                         }
                     }
+                }
+                if !uncounted.isEmpty {
+                    Text("\(uncounted.joined(separator: ", ")) counts no tokens and is not in the share.")
+                        .font(.caption2).captionColour().fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text(shares.map { "\(titles[$0.provider] ?? $0.provider.rawValue) \(percent($0.fraction))" }.joined(separator: " · "))
