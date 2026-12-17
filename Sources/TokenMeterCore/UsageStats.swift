@@ -64,9 +64,13 @@ public struct WindowStats: Equatable, Sendable {
     public let approximate: Int
     /// The windows of the range that reset early, newest first (ADR 0019).
     public var resetEarly: [WindowOutcome] = []
+    /// The group of models these windows are of, when the provider has a window of each length for each group (ADR 0022).
+    public var group: String? = nil
 
     /// The name the window has in the snapshot ("5h", "7d"), so a view labels it as it labels the cards.
     public var name: String { ConfiguredSource.label(minutes: windowMinutes) }
+    /// The id the window has in the snapshot: the name, after the group and a slash when it has one.
+    public var id: String { WindowSpec(name: name, duration: TimeInterval(windowMinutes) * 60, group: group).id }
 }
 
 public struct ModelShare: Equatable, Sendable {
@@ -210,16 +214,19 @@ public enum UsageStats {
         .sorted { $0.tokens > $1.tokens }
     }
 
-    /// The windows of one length, of the provider as a whole, that closed before `now` and inside the range, newest first.
-    public static func outcomes(_ readings: [UsageStore.Reading], windowMinutes: Int, now: Date, range: StatsRange,
-                                calendar: Calendar = .current) -> [WindowOutcome] {
+    /// The windows of one length, of the provider as a whole or of one group of its models (ADR 0022), that closed before `now`
+    /// and inside the range, newest first.
+    public static func outcomes(_ readings: [UsageStore.Reading], windowMinutes: Int, group: String? = nil, now: Date,
+                                range: StatsRange, calendar: Calendar = .current) -> [WindowOutcome] {
         var start = range.since(now, calendar: calendar)
         if windowMinutes < shortWindow, let recent = calendar.date(byAdding: .day, value: -shortWindowDays, to: now),
            start == nil || recent > start! {
             start = recent
         }
-        let kept = readings
-            .filter { $0.windowMinutes == windowMinutes && $0.scope == nil && $0.resetsAt <= now && (start == nil || $0.resetsAt >= start!) }
+        let kept = readings.filter {
+            $0.windowMinutes == windowMinutes && $0.scope == nil && $0.group == group && $0.resetsAt <= now
+                && (start == nil || $0.resetsAt >= start!)
+        }
         // A window is its parts, one more for each early reset (ADR 0019): the figure and its freshness are the last part's.
         return Dictionary(grouping: kept, by: \.resetsAt)
             .sorted { $0.key > $1.key }
@@ -327,18 +334,24 @@ public enum UsageStats {
                               total: total, unknownTokens: unknown, cost: priced, costIsPartial: priced != nil && partial)
     }
 
-    /// What one provider's card says, from the store.
+    /// What one provider's card says, from the store. A provider whose readings name groups of models has the stats of each
+    /// length for each group, the groups by name, and of the provider as a whole only where it has readings of its own (ADR 0022).
     public static func stats(for provider: Provider, windows: [Int], families: [ProviderConfig.Usage.Family], store: UsageStore,
                              range: StatsRange, now: Date = Date(), calendar: Calendar = .current) -> ProviderStats {
         let start = range.since(now, calendar: calendar)
         let readings = store.readings(provider: provider, since: start)
-        let windowStats = windows.map { minutes -> WindowStats in
-            let all = outcomes(readings, windowMinutes: minutes, now: now, range: range, calendar: calendar)
-            let hits = all.filter(\.hit)
-            return WindowStats(windowMinutes: minutes, outcomes: all,
-                               closed: all.count, hits: hits.count, lastHit: hits.map(\.resetsAt).max(),
-                               lowestLeft: all.map(\.leftInAll).min(), approximate: all.filter(\.approximate).count,
-                               resetEarly: all.filter(\.resetEarly))
+        let groups = Set(readings.compactMap(\.group)).sorted()
+        let whole = readings.contains { $0.group == nil }
+        let windowStats = windows.flatMap { minutes -> [WindowStats] in
+            let of: [String?] = groups.isEmpty ? [nil] : (whole ? [nil] : []) + groups.map { $0 }
+            return of.map { group in
+                let all = outcomes(readings, windowMinutes: minutes, group: group, now: now, range: range, calendar: calendar)
+                let hits = all.filter(\.hit)
+                return WindowStats(windowMinutes: minutes, outcomes: all,
+                                   closed: all.count, hits: hits.count, lastHit: hits.map(\.resetsAt).max(),
+                                   lowestLeft: all.map(\.leftInAll).min(), approximate: all.filter(\.approximate).count,
+                                   resetEarly: all.filter(\.resetEarly), group: group)
+            }
         }
         return ProviderStats(provider: provider, windows: windowStats,
                              models: breakdown(store.modelTotals(provider: provider, since: start), rules: families,

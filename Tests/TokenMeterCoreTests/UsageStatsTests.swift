@@ -16,9 +16,9 @@ final class UsageStatsTests: XCTestCase {
     ]
 
     private func reading(minutes: Int = 10_080, resetsDaysAgo: Double, percent: Double, seenHoursBeforeEnd: Double? = 1,
-                         scope: String? = nil, provider: Provider = .claude) -> UsageStore.Reading {
+                         scope: String? = nil, group: String? = nil, provider: Provider = .claude) -> UsageStore.Reading {
         let resets = now.addingTimeInterval(-resetsDaysAgo * day)
-        return UsageStore.Reading(provider: provider, windowMinutes: minutes, scope: scope, resetsAt: resets, usedPercent: percent,
+        return UsageStore.Reading(provider: provider, windowMinutes: minutes, scope: scope, group: group, resetsAt: resets, usedPercent: percent,
                                   firstObserved: resets.addingTimeInterval(-3 * day),
                                   lastObserved: seenHoursBeforeEnd.map { resets.addingTimeInterval(-$0 * 3_600) }, source: "live")
     }
@@ -27,6 +27,43 @@ final class UsageStatsTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return try UsageStore(url: folder.appendingPathComponent("usage.sqlite"))
+    }
+
+    // MARK: Groups (ADR 0022)
+
+    func testTheOutcomesOfAGroupAreItsAloneAndTheWholesLeaveTheGroupsOut() {
+        let readings = [
+            reading(resetsDaysAgo: 7, percent: 60), reading(resetsDaysAgo: 7, percent: 90, group: "Gemini Models"),
+            reading(resetsDaysAgo: 14, percent: 20, group: "Gemini Models"), reading(resetsDaysAgo: 7, percent: 10, group: "Claude and GPT Models"),
+        ]
+        XCTAssertEqual(UsageStats.outcomes(readings, windowMinutes: week, now: now, range: .lifetime, calendar: calendar).map(\.usedSeen), [60])
+        XCTAssertEqual(UsageStats.outcomes(readings, windowMinutes: week, group: "Gemini Models", now: now, range: .lifetime,
+                                           calendar: calendar).map(\.usedSeen), [90, 20])
+    }
+
+    func testAProviderWithGroupsHasTheStatsOfEachLengthForEachGroupByName() throws {
+        let store = try store()
+        let antigravity = Provider(rawValue: "antigravity")
+        store.upsert((1...5).flatMap { week -> [UsageStore.Reading] in
+            [reading(resetsDaysAgo: Double(week) * 7, percent: week == 1 ? 97 : 40, group: "Gemini Models", provider: antigravity),
+             reading(resetsDaysAgo: Double(week) * 7, percent: 10, group: "Claude and GPT Models", provider: antigravity)]
+        })
+        let stats = UsageStats.stats(for: antigravity, windows: [300, week], families: [], store: store, range: .quarter, now: now, calendar: calendar)
+        XCTAssertEqual(stats.windows.map(\.id), ["Claude and GPT Models/5h", "Gemini Models/5h", "Claude and GPT Models/7d", "Gemini Models/7d"],
+                       "no stats of the provider as a whole: it has no reading of its own")
+        XCTAssertEqual(stats.windows.map(\.group), ["Claude and GPT Models", "Gemini Models", "Claude and GPT Models", "Gemini Models"])
+        XCTAssertEqual(stats.windows.map(\.closed), [0, 0, 5, 5])
+        XCTAssertEqual(stats.windows.map(\.hits), [0, 0, 0, 1])
+        XCTAssertEqual(stats.windows.map(\.name), ["5h", "5h", "7d", "7d"], "the name is the length's, as on the cards")
+        XCTAssertEqual(UsageStats.verdict(stats.windows), Verdict(word: .stay, reason: .hitCeiling(window: "7d", hits: 1, closed: 5)))
+    }
+
+    func testAProviderWithoutGroupsHasTheStatsItHad() throws {
+        let store = try store()
+        store.upsert([reading(resetsDaysAgo: 7, percent: 60)])
+        let stats = UsageStats.stats(for: .claude, windows: [300, week], families: rules, store: store, range: .quarter, now: now, calendar: calendar)
+        XCTAssertEqual(stats.windows.map(\.id), ["5h", "7d"])
+        XCTAssertEqual(stats.windows.map(\.group), [nil, nil])
     }
 
     // MARK: Windows
