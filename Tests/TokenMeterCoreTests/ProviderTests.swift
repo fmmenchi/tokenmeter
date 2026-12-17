@@ -110,6 +110,20 @@ final class ProviderTests: XCTestCase {
         }
     }
 
+    /// ADR 0022: an account of a tool without a folder is the seed entry with its title, whatever folder is given.
+    func testTheTemplateOfAToolWithoutAFolderHasNoHomeAndEditingKeepsItSo() throws {
+        let entry = ProviderConfigFile.entry(for: .antigravityCLI, id: "mario-rossi-example-com", title: "mario.rossi@example.com", home: "")
+        XCTAssertEqual(entry["id"] as? String, "mario-rossi-example-com")
+        XCTAssertEqual(entry["title"] as? String, "mario.rossi@example.com")
+        XCTAssertNil(entry["home"], "the login is the Mac's: no folder to name")
+        XCTAssertEqual(entry["integration"] as? String, "antigravity-cli")
+        let named = ProviderConfigFile.entry(for: .antigravityCLI, id: "x", title: "T", home: "~/.gemini/antigravity-cli")
+        XCTAssertNil(named["home"])
+        let edited = ProviderConfigFile.edited(entry, tool: .antigravityCLI, title: "Antigravity · work", home: "~/elsewhere")
+        XCTAssertEqual(edited["title"] as? String, "Antigravity · work")
+        XCTAssertNil(edited["home"])
+    }
+
     func testStandardListHoldsClaudeThenChatGPTThenAntigravity() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }

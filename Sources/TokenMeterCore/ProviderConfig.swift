@@ -231,7 +231,8 @@ public struct ProviderConfigFile: Decodable, Sendable {
         let oldHome = entry["home"] as? String ?? tool.defaultHome
         var result = entry
         result["title"] = title
-        guard home != oldHome else { return result }
+        // A tool with no folder to choose keeps its entry as it is, the title apart (ADR 0022).
+        guard tool.hasFolder, home != oldHome else { return result }
         let before = DefaultProviders.template(for: tool, id: id, title: title, home: oldHome)
         let after = DefaultProviders.template(for: tool, id: id, title: title, home: home)
         result = moved(result, from: before, to: after) as! [String: Any]
