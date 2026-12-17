@@ -17,6 +17,9 @@ final class Meter {
     private(set) var claudeAccounts: [ClaudeAccounts.Entry] = []
     /// Every entry of the file as the Accounts tab lists it, with who is signed in, read with the problems (ADR 0014).
     private(set) var accounts: [AccountSummary] = []
+    /// Who the Antigravity CLI is signed in as, asked of the CLI when the Accounts tab shows (ADR 0022); nil until asked, when
+    /// the CLI is not there, or with a login that is not a Google account.
+    private(set) var antigravityLogin: String?
     /// The folders of a tool found at the last detection, so Add it on a banner knows which folder it is about.
     private var foundFolders: [AccountFolders.Found] = []
     /// A folder Add it was pressed for: the Accounts tab opens its sheet on it, filled in, and clears this.
@@ -634,10 +637,17 @@ final class Meter {
         }.value
     }
 
+    /// Asks the Antigravity CLI who is signed in, for the Accounts tab and the sheet (ADR 0022): `agy login --status`, read and
+    /// not kept anywhere but here. Nothing runs when no entry is the CLI's.
+    func refreshAntigravityLogin() async {
+        guard !AntigravityAccounts.entries(in: providers, integrations: makeIntegrations()).isEmpty else { antigravityLogin = nil; return }
+        antigravityLogin = await AntigravityUsage.login(executable: AntigravityUsage.locate())
+    }
+
     /// Writes the entry of a new account: the tool's template, with an id made from the title. The error, or nil.
     func addAccount(tool: AccountTool, folder: String, title: String) async -> String? {
         let id = ProviderConfigFile.id(for: title, taken: Set(providers.map(\.id)))
-        let entry = ProviderConfigFile.entry(for: tool, id: id, title: title, home: Self.tilde(folder))
+        let entry = ProviderConfigFile.entry(for: tool, id: id, title: title, home: tool.hasFolder ? Self.tilde(folder) : tool.defaultHome)
         let error = await Task.detached(priority: .userInitiated) { () -> String? in
             do { try ProviderConfigFile.add(entry); return nil } catch { return "\(error)" }
         }.value
