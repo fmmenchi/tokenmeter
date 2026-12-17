@@ -18,14 +18,19 @@ public enum CommandOutput {
         return now.timeIntervalSince(snapshot.generatedAt) > freshFor ? .stale : .fresh
     }
 
-    /// "5 hours", "Weekly", and for a model's limit "Weekly · Fable".
+    /// "5 hours", "Weekly", and for a model's limit "Weekly · Fable"; a window of a group of models has the group first,
+    /// "Gemini Models · Weekly" (ADR 0022).
     static func label(_ window: WindowSpec) -> String {
-        let name = switch window.name {
+        ([window.group, windowName(window.name), window.scope].compactMap { $0 }).joined(separator: " · ")
+    }
+
+    /// "5 hours", "Weekly", or the name as it is.
+    static func windowName(_ name: String) -> String {
+        switch name {
         case "5h": "5 hours"
         case "7d": "Weekly"
-        default: window.name
+        default: name
         }
-        return ([name] + [window.scope].compactMap { $0 }).joined(separator: " · ")
     }
 
     /// "72% left", "~28% used", "unknown".
@@ -55,6 +60,8 @@ public enum CommandOutput {
                 let usage = provider.resolved(original, at: now)
                 return (label(usage.window), figure(usage, display: display, now: now), usage.resetText(at: now).map { "resets \($0)" } ?? "")
             }
+            // A card whose windows have no figure and that counts no tokens says its hint, as the panel does (ADR 0022).
+            let unknown = !provider.countsTokens && provider.windows.allSatisfy { $0.remainingFraction == nil }
             let width = rows.map(\.0.count).max() ?? 0
             let figureWidth = rows.map(\.1.count).max() ?? 0
             for row in rows {
@@ -62,7 +69,7 @@ public enum CommandOutput {
                     + row.1.padding(toLength: figureWidth, withPad: " ", startingAt: 0) + (row.2.isEmpty ? "" : "   " + row.2)
                 lines.append(line.trimmingTrailingSpaces())
             }
-            if provider.windows.isEmpty, let hint = provider.setupHint { lines.append("  \(hint)") }
+            if provider.windows.isEmpty || unknown, let hint = provider.setupHint { lines.append("  \(hint)") }
         }
         lines.append("Read \(age(now.timeIntervalSince(snapshot.generatedAt))).")
         return lines.joined(separator: "\n")
@@ -73,6 +80,8 @@ public enum CommandOutput {
             let name: String
             let label: String
             let model: String?
+            /// The group of models the window is of, when the provider has one of each length for each group (ADR 0022).
+            let group: String?
             let left: Double?
             let used: Double?
             let figure: String
@@ -104,7 +113,7 @@ public enum CommandOutput {
                                     windows: provider.windows.map { original in
                 let usage = provider.resolved(original, at: now)
                 return QuotaJSON.Window(name: usage.window.name, label: label(usage.window), model: usage.window.scope,
-                                        left: usage.remainingFraction, used: usage.remainingFraction.map { 1 - $0 },
+                                        group: usage.window.group, left: usage.remainingFraction, used: usage.remainingFraction.map { 1 - $0 },
                                         figure: figure(usage, display: display, now: now), approximate: usage.isApproximate(at: now),
                                         resetsAt: usage.resetsAt, observedAt: usage.observedAt,
                                         tokens: usage.tokens.input + usage.tokens.output)
@@ -148,7 +157,7 @@ public enum CommandOutput {
             lines.append("\(titles[provider.provider] ?? provider.provider.rawValue) · \(range.rawValue)")
             lines.append("  Suggestion: \(word(UsageStats.verdict(provider.windows).word))")
             for window in provider.windows {
-                let name = window.name == "5h" ? "5 hours" : window.name == "7d" ? "Weekly" : window.name
+                let name = [window.group, windowName(window.name)].compactMap { $0 }.joined(separator: " · ")
                 lines.append(window.closed == 0 ? "  \(name): not observed"
                     : "  \(name): reached 95% in \(window.hits) of \(window.closed)" + resetEarlyText(window.resetEarly.count))
             }
@@ -168,6 +177,8 @@ public enum CommandOutput {
     struct StatsJSON: Encodable {
         struct Window: Encodable {
             let name: String
+            /// The group of models the windows are of (ADR 0022).
+            let group: String?
             let closed: Int
             let reachedCeiling: Int
             /// How many of the closed windows reset before their time (ADR 0019).
@@ -203,7 +214,7 @@ public enum CommandOutput {
             return StatsJSON.ProviderEntry(
                 id: provider.provider.rawValue, title: titles[provider.provider] ?? provider.provider.rawValue,
                 suggestion: word(UsageStats.verdict(provider.windows).word),
-                windows: provider.windows.map { StatsJSON.Window(name: $0.name, closed: $0.closed, reachedCeiling: $0.hits,
+                windows: provider.windows.map { StatsJSON.Window(name: $0.name, group: $0.group, closed: $0.closed, reachedCeiling: $0.hits,
                                                                  resetEarly: $0.resetEarly.count) },
                 models: models.map { StatsJSON.Model(name: $0.name, tokens: $0.tokens, share: $0.fraction, costUSD: $0.cost) },
                 costUSD: provider.models.cost, costIsPartial: provider.models.costIsPartial)

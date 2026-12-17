@@ -90,3 +90,72 @@ final class CommandOutputTests: XCTestCase {
         XCTAssertEqual(CommandOutput.resetEarlyText(0), "")
     }
 }
+
+/// ADR 0022: the command names the group of a window.
+final class CommandOutputGroupTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func window(_ name: String, left: Double?, group: String? = nil, scope: String? = nil) -> WindowUsage {
+        WindowUsage(window: WindowSpec(name: name, duration: name == "5h" ? 18000 : 604_800, scope: scope, group: group),
+                    tokens: TokenCounts(), remainingFraction: left, source: left == nil ? .consumptionOnly : .reported,
+                    resetsAt: left == nil ? nil : now.addingTimeInterval(7200), observedAt: left == nil ? nil : now.addingTimeInterval(-60))
+    }
+
+    private var antigravity: ProviderSnapshot {
+        ProviderSnapshot(provider: Provider(rawValue: "antigravity"), title: "Antigravity",
+                         windows: [window("7d", left: 0.63, group: "Gemini Models"), window("7d", left: 0.2, group: "Claude and GPT Models"),
+                                   window("7d", left: 0.1, group: "Gemini Models", scope: "Flash")],
+                         quotaUpdatedAt: now.addingTimeInterval(-60), setupHint: "install the Antigravity CLI (agy) and sign in",
+                         countsTokens: false)
+    }
+
+    func testTheLabelHasTheGroupFirst() {
+        XCTAssertEqual(CommandOutput.label(WindowSpec(name: "7d", duration: 604_800, group: "Gemini Models")), "Gemini Models · Weekly")
+        XCTAssertEqual(CommandOutput.label(WindowSpec(name: "7d", duration: 604_800, scope: "Flash", group: "Gemini Models")), "Gemini Models · Weekly · Flash")
+        XCTAssertEqual(CommandOutput.label(WindowSpec(name: "Daily limit", duration: 0, group: "Gemini Models")), "Gemini Models · Daily limit")
+        XCTAssertEqual(CommandOutput.label(.week), "Weekly", "as before without a group")
+    }
+
+    func testTheTextNamesEachGroupAndTheJsonCarriesIt() throws {
+        let snapshot = Snapshot(generatedAt: now, providers: [antigravity])
+        let text = CommandOutput.quotaText(snapshot, display: .left, now: now)
+        XCTAssertTrue(text.contains("Gemini Models · Weekly           63% left"), text)
+        XCTAssertTrue(text.contains("Claude and GPT Models · Weekly   20% left"), text)
+        XCTAssertTrue(text.contains("Gemini Models · Weekly · Flash   10% left"), text)
+        XCTAssertFalse(text.contains("install the"), "a card with a figure says no hint")
+
+        let data = try CommandOutput.quotaJSON(snapshot, display: .left, now: now)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let windows = try XCTUnwrap((json["providers"] as? [[String: Any]])?.first?["windows"] as? [[String: Any]])
+        XCTAssertEqual(windows.map { $0["group"] as? String }, ["Gemini Models", "Claude and GPT Models", "Gemini Models"])
+        XCTAssertEqual(windows.map { $0["name"] as? String }, ["7d", "7d", "7d"])
+        XCTAssertEqual(windows[0]["tokens"] as? Int, 0)
+    }
+
+    func testACardThatCountsNoTokensAndHasNoFigureSaysItsHint() {
+        let unknown = ProviderSnapshot(provider: Provider(rawValue: "antigravity"), title: "Antigravity",
+                                       windows: [window("5h", left: nil), window("7d", left: nil)],
+                                       setupHint: "install the Antigravity CLI (agy) and sign in", countsTokens: false)
+        let text = CommandOutput.quotaText(Snapshot(generatedAt: now, providers: [unknown]), display: .left, now: now)
+        XCTAssertTrue(text.contains("  Weekly    unknown"), text)
+        XCTAssertTrue(text.contains("  install the Antigravity CLI (agy) and sign in"), text)
+        let claude = ProviderSnapshot(provider: .claude, windows: [window("7d", left: nil)], setupHint: "turn it on")
+        XCTAssertFalse(CommandOutput.quotaText(Snapshot(generatedAt: now, providers: [claude]), display: .left, now: now).contains("turn it on"),
+                       "a card that counts tokens says its lines, as before")
+    }
+
+    func testTheStatsNameTheGroupOfEachWindow() throws {
+        let gemini = WindowStats(windowMinutes: 10_080, outcomes: [], closed: 5, hits: 1, lastHit: nil, lowestLeft: 3, approximate: 0, group: "Gemini Models")
+        let other = WindowStats(windowMinutes: 10_080, outcomes: [], closed: 0, hits: 0, lastHit: nil, lowestLeft: nil, approximate: 0, group: "Claude and GPT Models")
+        let stats = [ProviderStats(provider: Provider(rawValue: "antigravity"), windows: [other, gemini],
+                                   models: ModelBreakdown(shown: [], more: [], other: nil, total: 0, unknownTokens: 0), since: now)]
+        let text = CommandOutput.statsText(stats, titles: [Provider(rawValue: "antigravity"): "Antigravity"], range: .month)
+        XCTAssertTrue(text.contains("  Claude and GPT Models · Weekly: not observed"), text)
+        XCTAssertTrue(text.contains("  Gemini Models · Weekly: reached 95% in 1 of 5"), text)
+        let data = try CommandOutput.statsJSON(stats, titles: [:], range: .month)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let windows = try XCTUnwrap((json["providers"] as? [[String: Any]])?.first?["windows"] as? [[String: Any]])
+        XCTAssertEqual(windows.map { $0["group"] as? String }, ["Claude and GPT Models", "Gemini Models"])
+        XCTAssertEqual(windows.map { $0["name"] as? String }, ["7d", "7d"])
+    }
+}
