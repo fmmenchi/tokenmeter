@@ -10,7 +10,7 @@ What changed in each version, newest first. The update window shows the notes of
 
 ## 0.20.0 {#v0-20-0}
 
-Not released yet.
+Released on 2026-12-17.
 
 - **Antigravity has a card.** The quota of the Antigravity CLI, read from `agy usage --json` every ten minutes and on refresh: a
   section for each group of models, each with its 5 hours and its Weekly, the detail line without tokens because the CLI counts
