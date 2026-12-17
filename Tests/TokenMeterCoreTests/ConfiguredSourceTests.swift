@@ -28,6 +28,18 @@ final class ConfiguredSourceTests: XCTestCase {
         """
     }
 
+    func testAnEntryWithoutALogCountsNoTokens() throws {
+        let quota = try source(#"{"id":"antigravity","title":"Antigravity","windows":[300,10080],"setupHint":"sign in"}"#)
+        XCTAssertFalse(quota.info.countsTokens)
+        XCTAssertEqual(quota.info.windows.map(\.name), ["5h", "7d"])
+        XCTAssertEqual(quota.info.setupHint, "sign in")
+        let reading = quota.read(since: epoch)
+        XCTAssertEqual(reading.events, [])
+        XCTAssertEqual(reading.quotas, [])
+        let logged = try source(claudeConfig(logs: try tempDir(), quota: try tempDir().appendingPathComponent("q.json")))
+        XCTAssertTrue(logged.info.countsTokens)
+    }
+
     func testConfigReadsEventsAndQuotaFromAFile() throws {
         let dir = try tempDir()
         let lines = [
