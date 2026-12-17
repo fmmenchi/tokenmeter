@@ -6,7 +6,8 @@ sidebar_position: 5.5
 
 # Accounts
 
-A work account and a personal one, each with its own card: an account is a folder Claude Code or the Codex CLI reads.
+A work account and a personal one, each with its own card: an account is a folder Claude Code or the Codex CLI reads, or
+the login of the Antigravity CLI on this Mac.
 
 ## Intent
 
@@ -16,17 +17,24 @@ an entry of `~/.tokenmeter/providers.json` whose `home` names its folder, and ev
 the plan, the history, the notices and the status line, it does for that folder
 ([ADR 0014](../adr/0014-accounts-and-the-home-of-a-provider.md)).
 
-Who has one account changes nothing: the two entries the app writes the first time read `~/.claude` and `~/.codex`.
+Who has one account changes nothing: the three entries the app writes the first time read `~/.claude`, `~/.codex` and the
+Antigravity CLI's login.
+
+The Antigravity CLI is the exception to the folder: `agy` has one login for the Mac, made with `agy login`, and tokenmeter asks
+it for the quota with `agy usage --json` ([ADR 0022](../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md)). Its
+entry has no `home`; switching the login is done with `agy logout` and `agy login`, and the card follows.
 
 ## Settings, Accounts
 
 The **Accounts** tab of Settings lists the entries of the file: the title, the email the folder is signed in with, the tool, and
 the folder when you hover the row. The email is read from the folder and shown here and in the panel's banner only; it is never
-written anywhere, and the widget never has it.
+written anywhere, and the widget never has it. For the Antigravity CLI the email is what `agy login --status` says, asked when
+the tab shows, and the hover shows where `agy` is.
 
 - **Add an account…** opens a sheet: the tool, the folder (type it, or **Choose…** opens the system's Open panel on hidden
   folders too), a line that says what the folder holds and who is signed in there, and the title, filled in with the email as
-  soon as the folder is one of the tool's. **Add** writes the entry into the file.
+  soon as the folder is one of the tool's. **Add** writes the entry into the file. With the Antigravity CLI chosen, a **Login**
+  line stands where the folder would: the version of `agy`, where it is and who is signed in.
 - **Edit…** opens the same sheet on an entry: the title and the folder can change, the tool and the id cannot, so the history,
   the order and the notices of the account stay. **Save** writes the entry.
 - **Remove…** asks first, and says what goes and what stays: the card leaves the panel and the widget, the entry leaves the file,
@@ -51,11 +59,12 @@ A problem about a status line names the account: "Claude · work · Another stat
 ## A folder nobody named
 
 Every ten minutes, with the other checks, the app looks at the hidden folders at the top of your home (`~/.claude-work`,
-`~/.codex-personal`, never deeper) and at the two default folders. A folder that holds what a tool leaves in one (`.claude.json`
+`~/.codex-personal`, never deeper) and at the default folders. A folder that holds what a tool leaves in one (`.claude.json`
 and `projects/` for Claude Code, `auth.json` and `config.toml` for the Codex CLI) and that no entry's `home` names becomes a
 problem in the panel: _A Claude Code folder is not in providers.json_, with the folder and who is signed in there. **Add it**
 opens the sheet of Settings, filled in; **Dismiss** hides it until the folder changes. A folder elsewhere is added with
-**Choose…**, or by hand.
+**Choose…**, or by hand. An installed Antigravity CLI (`~/.gemini/antigravity-cli/cli.log` is the sign) that no entry names
+is the same problem, named by the tool: _The Antigravity CLI is not in providers.json_; **Add it** writes its entry.
 
 ## By hand
 
@@ -78,6 +87,18 @@ default folder to the new one:
 
 `home` serves the status line, `/usage` and the folder check; the other paths of the entry are read as written, with `~` your
 home. The sheet writes exactly this, so **Add an account…** is the surer way ([Configure providers](./configure-providers.md)).
+
+The Antigravity entry is shorter: no `home`, no files, the integration alone, because its quota comes from the command:
+
+```json
+{
+  "id": "antigravity",
+  "title": "Antigravity",
+  "windows": [300, 10080],
+  "setupHint": "install the Antigravity CLI (agy) and sign in",
+  "integration": "antigravity-cli"
+}
+```
 
 ## What it does not do
 

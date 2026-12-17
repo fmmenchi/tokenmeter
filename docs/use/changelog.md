@@ -8,6 +8,16 @@ sidebar_position: 10
 
 What changed in each version, newest first. The update window shows the notes of the version it offers, taken from this page, and links here for the rest.
 
+## 0.20.0 {#v0-20-0}
+
+Not released yet.
+
+- **Antigravity has a card.** The quota of the Antigravity CLI, read from `agy usage --json` every ten minutes and on refresh: a
+  section for each group of models, each with its 5 hours and its Weekly, the detail line without tokens because the CLI counts
+  none. Settings › Accounts lists the login and adds it to an existing install; a new one is seeded with the entry. The stats
+  keep each group's windows, a notice names the group, the command line labels a window with it, and the widget shows one group,
+  chosen with Edit ([Accounts](./accounts.md), [Data sources](../develop/data-sources.md)).
+
 ## 0.19.1 {#v0-19-1}
 
 Released on 2026-12-09.
