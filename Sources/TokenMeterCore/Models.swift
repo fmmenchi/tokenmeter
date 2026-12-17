@@ -70,9 +70,17 @@ public struct ReportedQuota: Codable, Equatable, Sendable {
     public let observedAt: Date?
     /// The model this limit applies to, when it is not the provider's own (ADR 0002).
     public let scope: String?
+    /// The group of models the limit is for, when the provider has one of each length for each group (ADR 0022).
+    public let group: String?
+    /// The provider's own name for the window, for one whose length the app does not know: it is drawn under that name, with
+    /// no length (ADR 0022). Nil when the length says it all.
+    public let windowName: String?
 
-    public init(usedPercent: Double, windowMinutes: Int?, resetsAt: Date?, observedAt: Date? = nil, scope: String? = nil) {
+    public init(usedPercent: Double, windowMinutes: Int?, resetsAt: Date?, observedAt: Date? = nil, scope: String? = nil,
+                group: String? = nil, windowName: String? = nil) {
         self.scope = scope
+        self.group = group
+        self.windowName = windowName
         self.usedPercent = usedPercent
         self.windowMinutes = windowMinutes
         self.resetsAt = resetsAt

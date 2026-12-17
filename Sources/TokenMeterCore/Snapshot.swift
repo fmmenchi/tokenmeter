@@ -4,17 +4,27 @@ public struct WindowSpec: Codable, Equatable, Sendable {
     public let name: String
     public let duration: TimeInterval
     /// What the window applies to when it is not the provider as a whole: a model's name, from the data (ADR 0002). A
-    /// scoped window is a part of the unscoped window of the same name.
+    /// scoped window is a part of the unscoped window of the same name and group.
     public let scope: String?
+    /// The group of models the window belongs to, named as the provider names it, when a provider has a window of each
+    /// length for each group (ADR 0022). Nil for a window of the provider as a whole, as every window was before.
+    public let group: String?
 
-    public init(name: String, duration: TimeInterval, scope: String? = nil) {
+    public init(name: String, duration: TimeInterval, scope: String? = nil, group: String? = nil) {
         self.name = name
         self.duration = duration
         self.scope = scope
+        self.group = group
     }
 
-    /// Unique among a provider's windows: the name, and the scope after a colon for a scoped one. Preferences use it.
-    public var id: String { scope.map { "\(name):\($0)" } ?? name }
+    /// Unique among a provider's windows: the name, the group before it with a slash, and the scope after a colon for a
+    /// scoped one. A window without a group keeps the id it had, so the preferences keep their meaning. Preferences use it.
+    public var id: String { group.map { "\($0)/" + parentName } ?? parentName }
+
+    /// The id of the window this one is part of: its own for an unscoped window, the unscoped window's for a model's limit.
+    public var parentID: String { WindowSpec(name: name, duration: duration, group: group).id }
+
+    private var parentName: String { scope.map { "\(name):\($0)" } ?? name }
 
     public static let session = WindowSpec(name: "5h", duration: 5 * 3600)
     public static let week = WindowSpec(name: "7d", duration: 7 * 24 * 3600)
@@ -72,15 +82,19 @@ public struct ProviderSnapshot: Codable, Equatable, Sendable {
     public let quotaUpdatedAt: Date?
     /// Shown while no quota has been seen; nil when the provider has nothing to set up (ADR 0003).
     public let setupHint: String?
+    /// False for a provider that reports a quota and counts no tokens (ADR 0022): its lines say the quota alone. True for a
+    /// snapshot written before it existed.
+    public let countsTokens: Bool
 
     public init(provider: Provider, title: String? = nil, windows: [WindowUsage], plan: String? = nil,
-                quotaUpdatedAt: Date? = nil, setupHint: String? = nil) {
+                quotaUpdatedAt: Date? = nil, setupHint: String? = nil, countsTokens: Bool = true) {
         self.provider = provider
         self.title = title ?? provider.rawValue
         self.windows = windows
         self.plan = plan
         self.quotaUpdatedAt = quotaUpdatedAt
         self.setupHint = setupHint
+        self.countsTokens = countsTokens
     }
 
     /// The window as it reads at `now`, in the context of this provider. A limit for one model is part of the window of the same
@@ -97,7 +111,7 @@ public struct ProviderSnapshot: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case provider, title, windows, plan, quotaUpdatedAt, setupHint
+        case provider, title, windows, plan, quotaUpdatedAt, setupHint, countsTokens
     }
 
     public init(from decoder: any Decoder) throws {
@@ -107,7 +121,8 @@ public struct ProviderSnapshot: Codable, Equatable, Sendable {
                   windows: try c.decode([WindowUsage].self, forKey: .windows),
                   plan: try c.decodeIfPresent(String.self, forKey: .plan),
                   quotaUpdatedAt: try c.decodeIfPresent(Date.self, forKey: .quotaUpdatedAt),
-                  setupHint: try c.decodeIfPresent(String.self, forKey: .setupHint))
+                  setupHint: try c.decodeIfPresent(String.self, forKey: .setupHint),
+                  countsTokens: try c.decodeIfPresent(Bool.self, forKey: .countsTokens) ?? true)
     }
 }
 

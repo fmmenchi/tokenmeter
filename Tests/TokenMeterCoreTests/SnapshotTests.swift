@@ -300,6 +300,37 @@ final class PlanNameTests: XCTestCase {
     }
 }
 
+/// ADR 0022: a window can belong to a group of models, and a provider says whether it counts tokens.
+final class GroupedWindowTests: XCTestCase {
+    func testTheIdOfAWindowCarriesItsGroupAndAnUngroupedOneKeepsItsId() {
+        XCTAssertEqual(WindowSpec.week.id, "7d")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, scope: "Fable").id, "7d:Fable")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, group: "Gemini Models").id, "Gemini Models/7d")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, scope: "Flash", group: "Gemini Models").id, "Gemini Models/7d:Flash")
+    }
+
+    func testAModelsLimitNamesTheWindowItIsPartOf() {
+        let model = WindowSpec(name: "7d", duration: 604_800, scope: "Flash", group: "Gemini Models")
+        XCTAssertEqual(model.parentID, "Gemini Models/7d")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, scope: "Fable").parentID, "7d")
+        XCTAssertEqual(WindowSpec.session.parentID, "5h", "an unscoped window is its own parent")
+    }
+
+    func testAWindowOfBeforeDecodesWithoutAGroupAndASnapshotOfBeforeCountsTokens() throws {
+        let older = Data(#"{"name":"7d","duration":604800}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(WindowSpec.self, from: older).group)
+        let spec = WindowSpec(name: "7d", duration: 604_800, group: "Gemini Models")
+        XCTAssertEqual(try JSONDecoder().decode(WindowSpec.self, from: JSONEncoder().encode(spec)), spec)
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let provider = Data(#"{"provider":"claude","windows":[]}"#.utf8)
+        XCTAssertTrue(try decoder.decode(ProviderSnapshot.self, from: provider).countsTokens)
+        let snapshot = ProviderSnapshot(provider: Provider(rawValue: "antigravity"), windows: [], countsTokens: false)
+        XCTAssertFalse(try decoder.decode(ProviderSnapshot.self, from: JSONEncoder().encode(snapshot)).countsTokens)
+    }
+}
+
 final class ModelLimitTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
