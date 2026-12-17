@@ -7,10 +7,11 @@ import SQLite3
 /// of a window's percentage. Nothing derived and nothing estimated is stored. Both kinds are inserted under a unique key and
 /// ignored when present, so reading the same file twice changes nothing; a reading keeps the highest percentage, because a
 /// window's percentage does not go down, except at an early reset, which starts a new part of the window (ADR 0019, 0020).
+/// A reading belongs to a group of models when its provider has a window of each length for each group (ADR 0022).
 ///
 /// One object serialises its calls, so a writer on a background queue and the panel reading do not meet.
 public final class UsageStore: @unchecked Sendable {
-    public static let schemaVersion = 5
+    public static let schemaVersion = 6
     /// Two readings of the same window can name a reset time that differs by a second or two, and a rounding to the minute
     /// splits them when they fall either side of a boundary: those within this many seconds are one window. Different windows
     /// of one length are at least five hours apart.
@@ -46,6 +47,8 @@ public final class UsageStore: @unchecked Sendable {
         public let windowMinutes: Int
         /// What the limit applies to when it is not the provider's own, such as a model.
         public let scope: String?
+        /// The group of models the window is of, when the provider has one of each length for each group (ADR 0022).
+        public let group: String?
         public let resetsAt: Date
         public let usedPercent: Double
         public let firstObserved: Date?
@@ -56,11 +59,13 @@ public final class UsageStore: @unchecked Sendable {
         /// it; what is upserted is placed by its time of observation.
         public let startedAt: Date?
 
-        public init(provider: Provider, windowMinutes: Int, scope: String? = nil, resetsAt: Date, usedPercent: Double,
-                    firstObserved: Date? = nil, lastObserved: Date? = nil, source: String, startedAt: Date? = nil) {
+        public init(provider: Provider, windowMinutes: Int, scope: String? = nil, group: String? = nil, resetsAt: Date,
+                    usedPercent: Double, firstObserved: Date? = nil, lastObserved: Date? = nil, source: String,
+                    startedAt: Date? = nil) {
             self.provider = provider
             self.windowMinutes = windowMinutes
             self.scope = scope
+            self.group = group
             self.resetsAt = resetsAt
             self.usedPercent = usedPercent
             self.firstObserved = firstObserved
@@ -190,20 +195,39 @@ public final class UsageStore: @unchecked Sendable {
                 """)
         } else if version == 4 {
             foldFalseParts()
-            try exec("PRAGMA user_version = \(Self.schemaVersion)")
+            try addGroups()
+        } else if version == 5 {
+            try addGroups()
         }
     }
 
-    /// The table of readings: a part of a window is named by its provider, length, scope, reset time and when it began, 0 for the
-    /// first (ADR 0019).
+    /// The table of readings: a part of a window is named by its provider, length, scope, group, reset time and when it began,
+    /// 0 for the first (ADR 0019, 0022).
     private static func readingsTable(_ name: String) -> String {
         """
         CREATE TABLE IF NOT EXISTS \(name)(
-          provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, resets_at INTEGER NOT NULL,
-          started_at INTEGER NOT NULL DEFAULT 0, used_percent REAL NOT NULL, first_observed REAL, last_observed REAL,
-          source TEXT NOT NULL,
-          PRIMARY KEY(provider, window_minutes, scope, resets_at, started_at)) WITHOUT ROWID;
+          provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, grp TEXT NOT NULL DEFAULT '',
+          resets_at INTEGER NOT NULL, started_at INTEGER NOT NULL DEFAULT 0, used_percent REAL NOT NULL, first_observed REAL,
+          last_observed REAL, source TEXT NOT NULL,
+          PRIMARY KEY(provider, window_minutes, scope, grp, resets_at, started_at)) WITHOUT ROWID;
         """
+    }
+
+    /// Version 5 and before had no group: every reading becomes one of the provider as a whole, with the key the table has
+    /// from now on (ADR 0022). The table is made again, because SQLite cannot add a column to a key.
+    private func addGroups() throws {
+        try exec("""
+            BEGIN IMMEDIATE;
+            \(Self.readingsTable("readings_grouped"))
+            INSERT INTO readings_grouped(provider, window_minutes, scope, grp, resets_at, started_at, used_percent, first_observed,
+                                         last_observed, source)
+              SELECT provider, window_minutes, scope, '', resets_at, started_at, used_percent, first_observed, last_observed, source
+              FROM readings;
+            DROP TABLE readings;
+            ALTER TABLE readings_grouped RENAME TO readings;
+            PRAGMA user_version = \(Self.schemaVersion);
+            COMMIT;
+            """)
     }
 
     /// Version 4 started a part at every drop of `earlyResetDrop` points, and a Claude session that sent its old limits again
@@ -328,13 +352,13 @@ public final class UsageStore: @unchecked Sendable {
         sqlite3_step(statement)
     }
 
-    /// The reset time a window of this provider, length and scope already has within the tolerance of `resets`, if any.
-    private func existingReset(_ provider: String, _ window: Int, _ scope: String, near resets: Int64) -> Int64? {
+    /// The reset time a window of this provider, length, scope and group already has within the tolerance of `resets`, if any.
+    private func existingReset(_ provider: String, _ window: Int, _ scope: String, _ group: String, near resets: Int64) -> Int64? {
         rows("""
-            SELECT resets_at FROM readings WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at BETWEEN ? AND ?
+            SELECT resets_at FROM readings WHERE provider = ? AND window_minutes = ? AND scope = ? AND grp = ? AND resets_at BETWEEN ? AND ?
             ORDER BY ABS(resets_at - ?) LIMIT 1
-            """, binds: [provider, Double(window), scope, Double(resets - Self.sameWindowWithin), Double(resets + Self.sameWindowWithin),
-                         Double(resets)]) { sqlite3_column_int64($0, 0) }.first
+            """, binds: [provider, Double(window), scope, group, Double(resets - Self.sameWindowWithin),
+                         Double(resets + Self.sameWindowWithin), Double(resets)]) { sqlite3_column_int64($0, 0) }.first
     }
 
     private var message: String { db.map { String(cString: sqlite3_errmsg($0)) } ?? "no database" }
@@ -385,10 +409,10 @@ public final class UsageStore: @unchecked Sendable {
         guard !readings.isEmpty else { return }
         transaction {
             guard let statement = prepare("""
-                INSERT INTO readings(provider, window_minutes, scope, resets_at, started_at, used_percent, first_observed,
+                INSERT INTO readings(provider, window_minutes, scope, grp, resets_at, started_at, used_percent, first_observed,
                                      last_observed, source)
-                VALUES(?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(provider, window_minutes, scope, resets_at, started_at) DO UPDATE SET
+                VALUES(?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(provider, window_minutes, scope, grp, resets_at, started_at) DO UPDATE SET
                   used_percent = MAX(used_percent, excluded.used_percent),
                   first_observed = CASE WHEN excluded.first_observed IS NULL THEN first_observed
                                         WHEN first_observed IS NULL THEN excluded.first_observed
@@ -400,17 +424,21 @@ public final class UsageStore: @unchecked Sendable {
             defer { sqlite3_finalize(statement) }
             for item in readings {
                 let scope = item.scope ?? ""
+                let group = item.group ?? ""
                 let rounded = Self.minute(item.resetsAt)
-                let resets = existingReset(item.provider.rawValue, item.windowMinutes, scope, near: rounded) ?? rounded
-                var known = parts(item.provider.rawValue, item.windowMinutes, scope, resets)
+                let resets = existingReset(item.provider.rawValue, item.windowMinutes, scope, group, near: rounded) ?? rounded
+                var known = parts(item.provider.rawValue, item.windowMinutes, scope, group, resets)
                 if let joined = joined(known, by: item) {
                     let dropped = known[known.count - 1]
-                    run("DELETE FROM readings WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at = ? AND started_at = ?",
-                        [item.provider.rawValue, Int64(item.windowMinutes), scope, resets, dropped.started])
+                    run("""
+                        DELETE FROM readings
+                        WHERE provider = ? AND window_minutes = ? AND scope = ? AND grp = ? AND resets_at = ? AND started_at = ?
+                        """, [item.provider.rawValue, Int64(item.windowMinutes), scope, group, resets, dropped.started])
                     run("""
                         UPDATE readings SET used_percent = ?, last_observed = ?
-                        WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at = ? AND started_at = ?
-                        """, [joined.used, joined.last, item.provider.rawValue, Int64(item.windowMinutes), scope, resets, joined.started])
+                        WHERE provider = ? AND window_minutes = ? AND scope = ? AND grp = ? AND resets_at = ? AND started_at = ?
+                        """, [joined.used, joined.last, item.provider.rawValue, Int64(item.windowMinutes), scope, group, resets,
+                              joined.started])
                     known = known.dropLast(2) + [joined]
                 }
                 let started = part(for: item, of: known)
@@ -418,12 +446,13 @@ public final class UsageStore: @unchecked Sendable {
                 bind(statement, 1, item.provider.rawValue)
                 sqlite3_bind_int64(statement, 2, Int64(item.windowMinutes))
                 bind(statement, 3, scope)
-                sqlite3_bind_int64(statement, 4, resets)
-                sqlite3_bind_int64(statement, 5, started)
-                sqlite3_bind_double(statement, 6, item.usedPercent)
-                bind(statement, 7, item.firstObserved)
-                bind(statement, 8, item.lastObserved)
-                bind(statement, 9, item.source)
+                bind(statement, 4, group)
+                sqlite3_bind_int64(statement, 5, resets)
+                sqlite3_bind_int64(statement, 6, started)
+                sqlite3_bind_double(statement, 7, item.usedPercent)
+                bind(statement, 8, item.firstObserved)
+                bind(statement, 9, item.lastObserved)
+                bind(statement, 10, item.source)
                 sqlite3_step(statement)
             }
         }
@@ -437,11 +466,11 @@ public final class UsageStore: @unchecked Sendable {
     }
 
     /// The parts of one window, the first first.
-    private func parts(_ provider: String, _ window: Int, _ scope: String, _ resets: Int64) -> [Part] {
+    private func parts(_ provider: String, _ window: Int, _ scope: String, _ group: String, _ resets: Int64) -> [Part] {
         rows("""
             SELECT started_at, used_percent, last_observed FROM readings
-            WHERE provider = ? AND window_minutes = ? AND scope = ? AND resets_at = ? ORDER BY started_at
-            """, binds: [provider, Double(window), scope, Double(resets)]) {
+            WHERE provider = ? AND window_minutes = ? AND scope = ? AND grp = ? AND resets_at = ? ORDER BY started_at
+            """, binds: [provider, Double(window), scope, group, Double(resets)]) {
             Part(started: sqlite3_column_int64($0, 0), used: sqlite3_column_double($0, 1),
                  last: sqlite3_column_type($0, 2) == SQLITE_NULL ? nil : sqlite3_column_double($0, 2))
         }
@@ -517,11 +546,12 @@ public final class UsageStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return rows("""
-            SELECT window_minutes, scope, resets_at, used_percent, first_observed, last_observed, source, started_at FROM readings
-            WHERE provider = ? AND resets_at >= ? ORDER BY resets_at, started_at
+            SELECT window_minutes, scope, resets_at, used_percent, first_observed, last_observed, source, started_at, grp FROM readings
+            WHERE provider = ? AND resets_at >= ? ORDER BY resets_at, grp, started_at
             """, binds: [provider.rawValue, since?.timeIntervalSince1970 ?? -1e18]) { statement in
             Reading(provider: provider, windowMinutes: Int(sqlite3_column_int64(statement, 0)),
                     scope: sqlite3_column_text(statement, 1).map(String.init(cString:)).flatMap { $0.isEmpty ? nil : $0 },
+                    group: sqlite3_column_text(statement, 8).map(String.init(cString:)).flatMap { $0.isEmpty ? nil : $0 },
                     resetsAt: Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 2))),
                     usedPercent: sqlite3_column_double(statement, 3),
                     firstObserved: Self.date(statement, 4), lastObserved: Self.date(statement, 5),
