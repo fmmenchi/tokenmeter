@@ -110,10 +110,26 @@ final class ProviderTests: XCTestCase {
         }
     }
 
-    func testStandardListHoldsClaudeThenChatGPT() throws {
+    func testStandardListHoldsClaudeThenChatGPTThenAntigravity() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let sources = Providers.standard(config: dir.appendingPathComponent("providers.json"), home: dir)
-        XCTAssertEqual(sources.map(\.info.provider), [.claude, .chatgpt])
+        XCTAssertEqual(sources.map(\.info.provider), [.claude, .chatgpt, Provider(rawValue: "antigravity")])
+    }
+
+    /// ADR 0022: the seed has the Antigravity entry, a quota from a command and no file.
+    func testTheSeedsAntigravityEntryNamesNoFileAndCountsNoTokens() throws {
+        let entry = try XCTUnwrap(ProviderConfigFile.seed().providers.first { $0.id == "antigravity" })
+        XCTAssertEqual(entry.title, "Antigravity")
+        XCTAssertEqual(entry.windows, [300, 10080])
+        XCTAssertEqual(entry.integration, "antigravity-cli")
+        XCTAssertEqual(entry.setupHint, "install the Antigravity CLI (agy) and sign in")
+        XCTAssertNil(entry.log)
+        XCTAssertNil(entry.quota)
+        XCTAssertNil(entry.plan)
+        XCTAssertNil(entry.home)
+        let source = ConfiguredSource(entry)
+        XCTAssertFalse(source.info.countsTokens)
+        XCTAssertEqual(source.info.windows.map(\.id), ["5h", "7d"])
     }
 }

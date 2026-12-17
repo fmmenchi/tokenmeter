@@ -90,6 +90,13 @@ enum DefaultProviders {
             ]
           },
           "plan": { "path": "payload.rate_limits.plan_type" }
+        },
+        {
+          "id": "antigravity",
+          "title": "Antigravity",
+          "windows": [300, 10080],
+          "setupHint": "install the Antigravity CLI (agy) and sign in",
+          "integration": "antigravity-cli"
         }
       ]
     }
