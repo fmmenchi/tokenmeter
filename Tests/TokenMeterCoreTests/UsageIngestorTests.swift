@@ -55,6 +55,45 @@ final class UsageIngestorTests: XCTestCase {
         return Rig(logs: logs, quota: quota, store: store, ingestor: ingestor)
     }
 
+    // MARK: ADR 0022: a live reading
+
+    func testALiveReadingIsStoredWithItsGroupBesideTheFiles() throws {
+        let rig = try rig()
+        let now = Date(timeIntervalSince1970: 1_799_900_000)
+        let resets = Date(timeIntervalSince1970: 1_800_000_000)
+        let live = ProviderReading(quotas: [
+            ReportedQuota(usedPercent: 37, windowMinutes: 10080, resetsAt: resets, observedAt: now, group: "Gemini Models"),
+            ReportedQuota(usedPercent: 80, windowMinutes: 10080, resetsAt: resets, observedAt: now, group: "Claude and GPT Models"),
+            ReportedQuota(usedPercent: 25, windowMinutes: nil, resetsAt: resets, observedAt: now, group: "Gemini Models", windowName: "Daily"),
+        ], quotaUpdatedAt: now)
+        let summary = rig.ingestor.ingest(live: [.claude: live], now: now)
+        XCTAssertEqual(summary.readings, 4, "the file's two, and the two live ones with a length; a window without a length is not history")
+        let stored = rig.store.readings(provider: .claude)
+        XCTAssertEqual(Set(stored.map { "\($0.group ?? "-")|\($0.scope ?? "-")|\($0.usedPercent)" }),
+                       ["-|-|61.0", "-|Fable|53.0", "Gemini Models|-|37.0", "Claude and GPT Models|-|80.0"])
+        XCTAssertEqual(stored.filter { $0.group != nil }.map(\.source), ["live", "live"])
+        XCTAssertEqual(stored.first { $0.group == "Gemini Models" }?.firstObserved, now)
+
+        // The next pass, with a later figure of one group, moves that group alone.
+        let later = ProviderReading(quotas: [
+            ReportedQuota(usedPercent: 41, windowMinutes: 10080, resetsAt: resets, observedAt: now.addingTimeInterval(600), group: "Gemini Models"),
+        ])
+        rig.ingestor.ingest(live: [.claude: later], now: now.addingTimeInterval(600))
+        let again = rig.store.readings(provider: .claude)
+        XCTAssertEqual(again.count, 4)
+        XCTAssertEqual(again.first { $0.group == "Gemini Models" }?.usedPercent, 41)
+        XCTAssertEqual(again.first { $0.group == "Gemini Models" }?.lastObserved, now.addingTimeInterval(600))
+        XCTAssertEqual(again.first { $0.group == "Claude and GPT Models" }?.usedPercent, 80)
+    }
+
+    func testALiveReadingForAnotherProviderIsNotStoredHere() throws {
+        let rig = try rig()
+        let live = ProviderReading(quotas: [ReportedQuota(usedPercent: 37, windowMinutes: 10080,
+                                                          resetsAt: Date(timeIntervalSince1970: 1_800_000_000), group: "Gemini Models")])
+        rig.ingestor.ingest(live: [Provider(rawValue: "antigravity"): live], now: Date(timeIntervalSince1970: 1_799_900_000))
+        XCTAssertEqual(rig.store.readings(provider: .claude).compactMap(\.group), [])
+    }
+
     func testEveryMessageOfEveryFileIsKeptOnceWhateverItsAge() throws {
         let rig = try rig()
         try append([line("2025-01-05T10:00:00.000Z", id: "old", output: 4)].joined(separator: "\n") + "\n",

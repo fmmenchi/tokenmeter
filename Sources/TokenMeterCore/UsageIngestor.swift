@@ -24,9 +24,11 @@ public final class UsageIngestor: @unchecked Sendable {
         self.overlap = overlap
     }
 
-    /// Reads what the sources have and stores it. Safe to call from any queue; calls are serialised.
+    /// Reads what the sources have and stores it, with what a fill that reaches a provider last gave for each entry (ADR 0021,
+    /// 0022): a reading that is not from a file is the history the file would have been. Safe to call from any queue; calls are
+    /// serialised.
     @discardableResult
-    public func ingest(now: Date = Date()) -> Summary {
+    public func ingest(live: [Provider: ProviderReading] = [:], now: Date = Date()) -> Summary {
         lock.lock()
         defer { lock.unlock() }
         var summary = Summary()
@@ -34,7 +36,8 @@ public final class UsageIngestor: @unchecked Sendable {
             let provider = source.info.provider
             // A provider that was never read, a new one or a first launch, is read whole; any other, from its last pass.
             let since = store.lastIngest(provider: provider).map { $0.addingTimeInterval(-overlap) } ?? .distantPast
-            let reading = source.read(since: since)
+            var reading = source.read(since: since)
+            if let liveReading = live[provider] { reading = reading.joining(liveReading) }
 
             let messages = reading.events.compactMap { event -> UsageStore.Message? in
                 guard let key = event.key else { return nil }
@@ -50,8 +53,8 @@ public final class UsageIngestor: @unchecked Sendable {
             }
             let live = reading.quotas.compactMap { quota -> UsageStore.Reading? in
                 guard let minutes = quota.windowMinutes, let resets = quota.resetsAt else { return nil }
-                return UsageStore.Reading(provider: provider, windowMinutes: minutes, scope: quota.scope, resetsAt: resets,
-                                          usedPercent: quota.usedPercent, firstObserved: quota.observedAt,
+                return UsageStore.Reading(provider: provider, windowMinutes: minutes, scope: quota.scope, group: quota.group,
+                                          resetsAt: resets, usedPercent: quota.usedPercent, firstObserved: quota.observedAt,
                                           lastObserved: quota.observedAt, source: "live")
             }
             store.upsert(logged + live)
