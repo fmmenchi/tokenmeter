@@ -7,23 +7,29 @@ sidebar_position: 5
 # Data sources
 
 tokenmeter reads no data from the network and holds no credentials. Everything comes from files
-the two CLIs leave on your machine. The one request the app makes of its own, once a day, is for the list of versions that says
-whether an update is out ([ADR 0011](../adr/0011-updates.md)); it carries nothing about you.
+the CLIs leave on your machine, and from one command the app runs: the Antigravity CLI's, which asks Google's backend as the
+account it is signed in with ([ADR 0021](../adr/0021-how-the-facts-get-in.md),
+[ADR 0022](../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md)). The one request the app makes of its own, once a
+day, is for the list of versions that says whether an update is out ([ADR 0011](../adr/0011-updates.md)); it carries nothing about
+you.
 
 ## Source rule
 
 Quota and token readings come only from local files left by Claude Code or the Codex CLI, including the file written by
-Claude Code's status line. tokenmeter does not call either provider's internal or undocumented usage endpoints, use a CLI
-credential to request quota, or use browser sessions to fetch it. It can run Claude Code's `/usage` in the background or open
-its interactive screen; Claude Code may contact its own server and update its local usage copy, which tokenmeter then reads
-([ADR 0015](../adr/0015-claude-model-usage-refresh.md)). The separate update check above is for tokenmeter versions, not
-quota data ([ADR 0001](../adr/0001-app-architecture.md),
+Claude Code's status line, and from the answer of a provider's own command line tool. tokenmeter does not call any provider's
+internal or undocumented usage endpoints, use a CLI credential to request quota, or use browser sessions to fetch it. It can
+run Claude Code's `/usage` in the background or open its interactive screen; Claude Code may contact its own server and update
+its local usage copy, which tokenmeter then reads ([ADR 0015](../adr/0015-claude-model-usage-refresh.md)). It runs
+`agy usage --json`, the Antigravity CLI's command, which asks Google as the signed-in account and prints the quota; tokenmeter
+reads the answer and keeps nothing of it but the quotas ([ADR 0022](../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md)).
+The separate update check above is for tokenmeter versions, not quota data ([ADR 0001](../adr/0001-app-architecture.md),
 [ADR 0002](../adr/0002-quota-model-and-data-sources.md)).
 
-| Provider | Quota (percent left, reset time)                                    | Tokens                          |
-| -------- | ------------------------------------------------------------------- | ------------------------------- |
-| Claude   | `~/.tokenmeter/claude-statusline.json`, `~/.claude.json` for models | `~/.claude/projects/**/*.jsonl` |
-| ChatGPT  | `~/.codex/sessions/**/rollout-*.jsonl`                              | the same Codex logs             |
+| Provider    | Quota (percent left, reset time)                                    | Tokens                          |
+| ----------- | ------------------------------------------------------------------- | ------------------------------- |
+| Claude      | `~/.tokenmeter/claude-statusline.json`, `~/.claude.json` for models | `~/.claude/projects/**/*.jsonl` |
+| ChatGPT     | `~/.codex/sessions/**/rollout-*.jsonl`                              | the same Codex logs             |
+| Antigravity | the answer of `agy usage --json`                                    | none: the CLI keeps no log      |
 
 ## Claude
 
@@ -60,6 +66,25 @@ value of each window is kept.
 `rate_limits` is `null` in many events, and some carry a different `limit_id` with no windows; those
 are skipped.
 
+## Antigravity
+
+**Quota.** The Antigravity CLI, `agy`, answers `agy usage --json` with one object: under `command.data.groups[]` a group for
+each family of models, named as Google names it ("Gemini Models"), and under each group `buckets[]`, each with a `window`
+(`weekly` was seen; the five-hour word was not), a `remaining_fraction` from 0 to 1 and a `reset_time` in ISO 8601 (seen on
+2026-12-17 with version 1.5.32; the shape is not documented, so it is read tolerantly: a bucket without a fraction has no
+quota, a group without buckets is left out). A group has no id: its name is the key the app keeps it under. The app runs the
+command every ten minutes in the background and when the person refreshes, never twice in a minute, through the fill of
+[ADR 0021](../adr/0021-how-the-facts-get-in.md), the first that is built. There is no file between two runs: the reading is
+held in memory beside the collector, written to the store as history, and lost at relaunch until the next run. A group of
+models is a dimension of a window: the card draws a section for each, the store keeps a reading under its group, the stats
+count each group's windows, the widget shows one group ([ADR 0022](../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md)).
+
+The command is not available with a Gemini API key login, and with no network it exits 1 and prints nothing: the card then
+keeps the last reading, old, or says why there is none. The login's email comes from `agy login --status`, asked when the
+Accounts tab shows. The CLI reads its own credentials; tokenmeter never does.
+
+**Tokens.** None. The CLI keeps no readable log, so the card counts nothing and the stats say so.
+
 ## What is not seen
 
 - Use on claude.ai or chatgpt.com, in the web or desktop apps: there is no local trace of it.
@@ -72,10 +97,10 @@ The logs are not the only past. The CLIs prune theirs, and Claude's quota percen
 it sees into a small SQLite file, `~/Library/Application Support/TokenMeter/usage.sqlite`
 ([ADR 0010](../adr/0010-the-usage-store.md)), and the stats are drawn from that file only.
 
-| Fact    | Holds                                                                                                                                          | Comes from                                                                       |
-| :------ | :--------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
-| Message | provider, a key that is unique for the provider, time, the model when the log says it, four counts                                             | the usage lines of the logs, with the same `dedupeBy` as the bars                |
-| Reading | provider, window length, what it applies to, time of reset, when its part began, the highest percentage seen, first and last time seen, source | the windows a log reported (Codex), and the status line and usage copy of Claude |
+| Fact    | Holds                                                                                                                                                               | Comes from                                                                                                          |
+| :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------ |
+| Message | provider, a key that is unique for the provider, time, the model when the log says it, four counts                                                                  | the usage lines of the logs, with the same `dedupeBy` as the bars                                                   |
+| Reading | provider, window length, what it applies to, its group of models, time of reset, when its part began, the highest percentage seen, first and last time seen, source | the windows a log reported (Codex), the status line and usage copy of Claude, and the answer of the Antigravity CLI |
 
 A window has one part, and one more for each early reset: a reading seen after the last one of the window's latest part, at least
 5 points under its highest, starts a part from the time it was seen; any other reading joins the part open when it was seen
@@ -108,7 +133,8 @@ The app re-reads every 60 seconds and whenever the panel opens. Reading is incre
 file is parsed once and only the bytes added since are read afterwards
 ([ADR 0001](../adr/0001-app-architecture.md)). The first read after launch scans a week of
 logs and took about 9 seconds for 7.5 GB; it runs off the main thread. The history is read by an ingestor with sources of
-its own, after the snapshot, so the panel never waits for it (see above).
+its own, after the snapshot, so the panel never waits for it (see above). The Antigravity CLI is asked every ten minutes, and
+on refresh, never twice in a minute.
 
 ## Related
 

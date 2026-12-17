@@ -14,11 +14,15 @@ Where things go. The decisions behind them are in `docs/adr/`.
 Rules:
 
 - The widget extension only renders a `Snapshot`; collection lives in the host app (ADR 0001).
-- Every provider is a `ProviderSource` assembled in `Providers.standard()` (ADR 0003). Claude and
-  ChatGPT are two entries of `~/.tokenmeter/providers.json`, which is the only source and which the
-  app seeds from `DefaultProviders.swift` on first run (ADR 0003-0018). All entries run as
+- Every provider is a `ProviderSource` assembled in `Providers.standard()` (ADR 0003). Claude,
+  ChatGPT and Antigravity are three entries of `~/.tokenmeter/providers.json`, which is the only source and which the
+  app seeds from `DefaultProviders.swift` on first run (ADR 0003-0022). All entries run as
   `ConfiguredSource`; write Swift only for a log the format cannot say.
   Window maths, bars and refresh are common and never name a provider.
+- A quota that comes from a provider's own command, not a file, is a `Fill` (ADR 0021, 0022): the app holds its reading in
+  memory and hands it to `Collector.snapshot(live:)` and `UsageIngestor.ingest(live:)`. `AntigravityUsage.swift` is the one
+  built; the common code never names it. A window may belong to a group of models (`WindowSpec.group`, id `group/name`):
+  the store, the stats, the widget and the notices keep the group, the ids of windows without one do not change.
 - A remaining-quota figure must carry its `source` (`reported`, `reset`, `consumptionOnly`).
   Never show a percentage the code cannot attribute to a provider log or a reset window (ADR 0002).
 - Provider log formats are not contracts. Decode tolerantly (optional fields, skip bad lines)
