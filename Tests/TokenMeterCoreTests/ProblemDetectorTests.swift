@@ -100,6 +100,35 @@ final class ProblemDetectionTests: XCTestCase {
         XCTAssertEqual(problems[0].guide, "use/accounts")
     }
 
+    /// ADR 0022: the Antigravity CLI, installed and in no entry, is a banner of its own; with its entry it is not.
+    func testAnInstalledAntigravityCliNoEntryNamesIsAGeneralProblemNamedByTheTool() throws {
+        let home = URL(fileURLWithPath: "/Users/sample", isDirectory: true)
+        let context = ProblemContext(home: home)
+        let integrations = Integrations([Tooled(id: "claude-status-line", tool: .claudeCode), AntigravityIntegration()])
+        let folders = [
+            AccountFolders.Found(tool: .claudeCode, folder: home.appendingPathComponent(".claude"), email: nil),
+            AccountFolders.Found(tool: .antigravityCLI, folder: home.appendingPathComponent(".gemini/antigravity-cli"), email: nil),
+        ]
+        let before = try ProviderConfigFile.decode(Data("""
+        {"version":1,"providers":[{"id":"claude","title":"Claude","windows":[300],"integration":"claude-status-line"}]}
+        """.utf8), origin: "test").providers
+        let problems = ProblemDetector.detect(general: [], providers: before, integrations: integrations, context: context, folders: folders)
+        XCTAssertEqual(problems.map(\.id), ["general.folder.antigravity-cli"])
+        XCTAssertEqual(problems[0].message, "The Antigravity CLI is not in providers.json")
+        XCTAssertEqual(problems[0].detail, "It is installed, and no entry names it. Add it writes an entry, and the card appears.")
+        XCTAssertEqual(problems[0].guide, "use/accounts")
+
+        let after = try ProviderConfigFile.decode(Data("""
+        {"version":1,"providers":[{"id":"claude","title":"Claude","windows":[300],"integration":"claude-status-line"},
+          {"id":"antigravity","title":"Antigravity","windows":[300,10080],"integration":"antigravity-cli"}]}
+        """.utf8), origin: "test").providers
+        XCTAssertEqual(ProblemDetector.detect(general: [], providers: after, integrations: integrations, context: context, folders: folders), [],
+                       "the seed entry, with no home, names the CLI's folder")
+        XCTAssertEqual(AntigravityIntegration().problems(for: after[1], in: context), [])
+        XCTAssertEqual(AntigravityIntegration().run(fix: "x", for: after[1], in: context),
+                       .failed("The Antigravity CLI has nothing to fix. Nothing was changed."))
+    }
+
     func testAFolderOfAToolWhoseIntegrationIsUnknownIsStillReportedAndAnEntryWithAnUnknownOneNamesNothing() throws {
         let home = URL(fileURLWithPath: "/Users/sample", isDirectory: true)
         let providers = try config([("claude", "nope")])
