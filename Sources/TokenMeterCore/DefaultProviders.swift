@@ -90,6 +90,13 @@ enum DefaultProviders {
             ]
           },
           "plan": { "path": "payload.rate_limits.plan_type" }
+        },
+        {
+          "id": "antigravity",
+          "title": "Antigravity",
+          "windows": [300, 10080],
+          "setupHint": "install the Antigravity CLI (agy) and sign in",
+          "integration": "antigravity-cli"
         }
       ]
     }
@@ -97,12 +104,13 @@ enum DefaultProviders {
 
     /// The seed entry of `tool` as an account's entry (ADR 0014): `id`, `title` and `home` set, and every path of the
     /// default folder moved to `home`; Claude's `~/.claude.json` follows the folder too, and its status line file is
-    /// named by the id. The seed id in the default folder is the seed entry itself.
+    /// named by the id. The seed id in the default folder is the seed entry itself. A tool with no folder to choose has
+    /// no `home` whatever is given (ADR 0022).
     static func template(for tool: AccountTool, id: String, title: String, home: String) -> [String: Any] {
         var entry = seedEntry(tool.seedID)
         entry["id"] = id
         entry["title"] = title
-        guard id != tool.seedID || home != tool.defaultHome else { return entry }
+        guard tool.hasFolder, id != tool.seedID || home != tool.defaultHome else { return entry }
         entry["home"] = home
         return rewrite(entry, tool: tool, id: id, home: home) as! [String: Any]
     }

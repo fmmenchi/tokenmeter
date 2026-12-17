@@ -10,9 +10,9 @@ Add another AI tool to the panel by describing its files, without writing Swift 
 
 ## Intent
 
-Show a provider next to Claude and ChatGPT by adding an entry to one JSON file. That file,
+Show a provider next to Claude, ChatGPT and Antigravity by adding an entry to one JSON file. That file,
 `~/.tokenmeter/providers.json`, is the **only** list of providers and every entry in it is equal:
-Claude and ChatGPT are two entries the app writes the first time it runs, and you can edit, reorder
+Claude, ChatGPT and Antigravity are three entries the app writes the first time it runs, and you can edit, reorder
 or remove them like any other ([ADR 0003](../adr/0003-providers-in-one-config-file.md)). A tool whose logs need a rule the
 file cannot say is a [source in Swift](../develop/add-a-provider.md) instead.
 
@@ -24,7 +24,7 @@ file cannot say is a [source in Swift](../develop/add-a-provider.md) instead.
 
 ## Step 1: Add an entry to `~/.tokenmeter/providers.json`
 
-The file already holds Claude and ChatGPT. Add your provider to the `providers` array:
+The file already holds Claude, ChatGPT and Antigravity. Add your provider to the `providers` array:
 
 ```json
 {
@@ -74,6 +74,7 @@ The paths in the example are placeholders: replace them with the ones your tool 
 | `home`                                         | Optional. The folder the tool reads for this entry, the one `CLAUDE_CONFIG_DIR` or `CODEX_HOME` would name; absent, the tool's default. It serves the status line, `/usage` and the folder check, not the paths below ([Accounts](./accounts.md)). |
 | `windows`                                      | Window lengths in minutes: `300` is `5h`, `10080` is `7d`, anything else shows `45m`.                                                                                                                                                              |
 | `setupHint`                                    | Line shown while no quota has been seen.                                                                                                                                                                                                           |
+| `integration`                                  | Optional. The id of what the app does for the entry beyond its files: `claude-status-line`, `codex`, or `antigravity-cli`, whose quota comes from running `agy usage --json` and needs no `log` or `quota` ([Accounts](./accounts.md)).            |
 | `log.root`                                     | Folder scanned for `.jsonl` files. `~` is expanded.                                                                                                                                                                                                |
 | `log.contains`                                 | Optional text a line must contain. Cheap: applied before decoding. Use it on big logs.                                                                                                                                                             |
 | `log.where`                                    | Optional. Paths that must equal the given strings for a line to count.                                                                                                                                                                             |
@@ -121,11 +122,11 @@ goes last. Both the light and the dark appearance are respected.
 - [Add a Provider](../develop/add-a-provider.md)
 - [Data Sources](../develop/data-sources.md)
 
-## Claude and ChatGPT are entries too
+## Claude, ChatGPT and Antigravity are entries too
 
-Open the file: the first two entries are Claude and ChatGPT, in the same format as yours. Copy one
+Open the file: the first entries are Claude, ChatGPT and Antigravity, in the same format as yours. Copy one
 as the template for a new provider. They are not special: delete the Claude entry and Claude leaves
-the panel. If you ever want the original two back, move the file aside and start the app; it writes
+the panel. If you ever want the original ones back, move the file aside and start the app; it writes
 them again.
 
 The file is yours once written. An app update does not change what you wrote or rewrite your entries. A few additions that a

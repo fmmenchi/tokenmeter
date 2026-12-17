@@ -45,7 +45,7 @@ public final class ConfiguredSource: ProviderSource, @unchecked Sendable {
         info = ProviderInfo(
             provider: Provider(rawValue: config.id), title: config.title,
             windows: config.windows.map { WindowSpec(name: Self.label(minutes: $0), duration: TimeInterval($0) * 60) },
-            setupHint: config.setupHint)
+            setupHint: config.setupHint, countsTokens: config.log != nil)
         markers = [Data((config.log?.contains ?? "{").utf8)] + (config.log?.context.map { [Data($0.contains.utf8)] } ?? [])
     }
 

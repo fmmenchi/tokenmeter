@@ -131,8 +131,8 @@ final class ReaderTests: XCTestCase {
         XCTAssertNil(try plan(""))
     }
 
-    func testSeedDecodesAndHoldsClaudeThenChatGPT() {
+    func testSeedDecodesAndHoldsClaudeThenChatGPTThenAntigravity() {
         let providers = ProviderConfigFile.seed().providers
-        XCTAssertEqual(providers.map(\.id), ["claude", "chatgpt"])
+        XCTAssertEqual(providers.map(\.id), ["claude", "chatgpt", "antigravity"])
     }
 }

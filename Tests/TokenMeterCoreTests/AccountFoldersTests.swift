@@ -38,6 +38,34 @@ final class AccountFoldersTests: XCTestCase {
         return folder
     }
 
+    private func makeAntigravity() throws -> URL {
+        let folder = home.appendingPathComponent(".gemini/antigravity-cli")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("conversations"), withIntermediateDirectories: true)
+        try Data("log\n".utf8).write(to: folder.appendingPathComponent("cli.log"))
+        return folder
+    }
+
+    /// ADR 0022: the Antigravity CLI is a tool of accounts with no folder of the account's own.
+    func testTheAntigravityCliIsKnownByItsLogAndHasNoFolderToChooseAndNoEmailToRead() throws {
+        XCTAssertEqual(AccountTool.antigravityCLI.seedID, "antigravity")
+        XCTAssertEqual(AccountTool.antigravityCLI.name, "Antigravity CLI")
+        XCTAssertFalse(AccountTool.antigravityCLI.hasFolder)
+        XCTAssertTrue(AccountTool.claudeCode.hasFolder)
+        XCTAssertTrue(AccountTool.codexCLI.hasFolder)
+
+        let folder = try makeAntigravity()
+        XCTAssertEqual(AccountFolders.tool(of: folder), .antigravityCLI)
+        XCTAssertNil(AccountFolders.email(in: folder, tool: .antigravityCLI), "the login is the CLI's to say")
+        let gemini = home.appendingPathComponent(".gemini")
+        XCTAssertNil(AccountFolders.tool(of: gemini), "the Gemini CLI's folder is not the Antigravity CLI's")
+        XCTAssertEqual(AccountFolders.folder(of: nil, tool: .antigravityCLI, userHome: home).path, folder.path)
+
+        let found = AccountFolders.scan(userHome: home)
+        XCTAssertEqual(found.map(\.tool), [.antigravityCLI], "found as a default, inside ~/.gemini")
+        XCTAssertEqual(found[0].folder.standardizedFileURL.path, folder.standardizedFileURL.path)
+        XCTAssertNil(found[0].email)
+    }
+
     func testAFolderIsRecognisedByWhatTheToolLeavesInIt() throws {
         let claude = try makeClaude(".claude-work")
         let codex = try makeCodex(".codex-personal", auth: ["OPENAI_API_KEY": "sk-test"])

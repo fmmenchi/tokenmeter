@@ -32,16 +32,25 @@ public enum AppProblems {
     public static let folderNotNamed = ProblemKind(
         id: "general.folder", topic: Problem.general, summary: "A folder of a tool is not in providers.json",
         explanation: "A folder at the top of your home holds what Claude Code or the Codex CLI leaves in one, with its own "
-            + "login, and no entry of ~/.tokenmeter/providers.json names it as its home, so it has no card. Add it writes an "
-            + "entry for it; Dismiss hides this until the folder changes; the guide says how to write the entry by hand.",
+            + "login, or the Antigravity CLI is installed, and no entry of ~/.tokenmeter/providers.json names it, so it has "
+            + "no card. Add it writes an entry for it; Dismiss hides this until the folder changes; the guide says how to "
+            + "write the entry by hand.",
         guide: "use/accounts")
 
     /// Every kind of problem the app itself can report.
     public static let kinds = [noAppGroup, integrationNotFound, providersFileBroken, snapshotNotWritten, folderNotNamed]
 
     /// A folder of a tool that no entry names (ADR 0014): one problem per folder, named by the folder, with who is signed
-    /// in there. The detector decides which folders those are; this only says it.
+    /// in there. The detector decides which folders those are; this only says it. A tool with no folder to choose is named
+    /// by itself: it is installed, and no entry names it (ADR 0022).
     public static func folderNotNamed(_ found: AccountFolders.Found, userHome: URL) -> Problem {
+        let detailID = String(found.folder.lastPathComponent.drop(while: { $0 == "." }))
+        guard found.tool.hasFolder else {
+            return folderNotNamed.problem(
+                message: "The \(found.tool.name) is not in providers.json",
+                detail: "It is installed, and no entry names it. Add it writes an entry, and the card appears.",
+                detailID: detailID)
+        }
         let path = found.folder.standardizedFileURL.path
         let home = userHome.standardizedFileURL.path
         let shown = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
@@ -49,7 +58,7 @@ public enum AppProblems {
         return folderNotNamed.problem(
             message: "A \(found.tool.name) folder is not in providers.json",
             detail: "\(shown) \(login), and no entry names it. Add it writes an entry, and the card appears.",
-            detailID: String(found.folder.lastPathComponent.drop(while: { $0 == "." })))
+            detailID: detailID)
     }
 
     /// What the app found about itself. The errors are the last outcomes the app saw; nil is good or not asked yet.

@@ -25,15 +25,23 @@ public enum WidgetGauges {
         return snapshot.providers.first { $0.provider.rawValue == id }
     }
 
+    /// The groups of models a card's windows are of, in the card's order; empty for a card without groups (ADR 0022).
+    public static func groups(of card: ProviderSnapshot) -> [String] {
+        card.windows.compactMap(\.window.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+
     /// The gauges of `card` at `now`: the first `most` windows that are not a model's limit, in the card's order, each with the
-    /// limits of models of the same window.
-    public static func gauges(of card: ProviderSnapshot, at now: Date) -> [WidgetGauge] {
-        card.windows
-            .filter { $0.window.scope == nil }
+    /// limits of models of the same window. For a card whose windows are of groups of models, the windows of `group`, or of the
+    /// first group when none was chosen or the one chosen is no longer there (ADR 0022).
+    public static func gauges(of card: ProviderSnapshot, group: String? = nil, at now: Date) -> [WidgetGauge] {
+        let groups = groups(of: card)
+        let chosen = groups.isEmpty ? nil : (group.flatMap { groups.contains($0) ? $0 : nil } ?? groups[0])
+        return card.windows
+            .filter { $0.window.scope == nil && $0.window.group == chosen }
             .prefix(most)
             .map { window in
                 let models = card.windows
-                    .filter { $0.window.scope != nil && $0.window.name == window.window.name }
+                    .filter { $0.window.scope != nil && $0.window.parentID == window.window.id }
                     .map { card.resolved($0, at: now) }
                 return WidgetGauge(window: card.resolved(window, at: now), models: models)
             }

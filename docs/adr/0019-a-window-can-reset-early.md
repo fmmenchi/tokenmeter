@@ -49,4 +49,4 @@ within a part.
   one window that disagree by that much. Not seen so far (seen on 2026-12-09: [ADR 0020](./0020-an-early-reset-is-confirmed.md)).
 - Not verified: whether Codex resets early, and whether it keeps the reset time when it does; seen for Claude only, once.
 - Another proposed ADR on an unmerged branch (`docs/provider-capabilities-adr`) carries the number 0018, which `main` has used
-  since; whichever is merged second takes the next free number (0021 after ADR 0020).
+  since. [ADR 0021](./0021-how-the-facts-get-in.md), when accepted, replaces it and its file is not merged.

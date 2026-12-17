@@ -7,6 +7,8 @@ struct UsageEntry: TimelineEntry {
     let snapshot: Snapshot?
     /// The account chosen with Edit; nil when none was, and the widget shows the first card (ADR 0018).
     let accountID: String?
+    /// The group of models chosen with Edit; nil when none was, and the widget shows the card's first (ADR 0022).
+    var group: String? = nil
 }
 
 struct UsageProvider: AppIntentTimelineProvider {
@@ -22,12 +24,13 @@ struct UsageProvider: AppIntentTimelineProvider {
         // instead of waiting for the next refresh.
         let resets = (current.snapshot?.providers.flatMap(\.windows).compactMap(\.resetsAt) ?? [])
             .filter { $0 > .now && $0 < .now.addingTimeInterval(24 * 3600) }
-        let later = Set(resets).sorted().map { UsageEntry(date: $0, snapshot: current.snapshot, accountID: current.accountID) }
+        let later = Set(resets).sorted().map { UsageEntry(date: $0, snapshot: current.snapshot, accountID: current.accountID, group: current.group) }
         return Timeline(entries: [current] + later, policy: .after(.now.addingTimeInterval(15 * 60)))
     }
 
     private func entry(for configuration: ChooseAccountIntent) -> UsageEntry {
-        UsageEntry(date: .now, snapshot: SnapshotStore.appGroupStore()?.read(), accountID: configuration.account?.id)
+        UsageEntry(date: .now, snapshot: SnapshotStore.appGroupStore()?.read(), accountID: configuration.account?.id,
+                   group: configuration.group?.id)
     }
 }
 
@@ -38,7 +41,7 @@ struct UsageWidgetView: View {
     var body: some View {
         if let snapshot = entry.snapshot {
             if let card = WidgetGauges.card(withID: entry.accountID, in: snapshot) {
-                GaugeWidgetView(card: card, size: family == .systemSmall ? .small : .medium,
+                GaugeWidgetView(card: card, size: family == .systemSmall ? .small : .medium, group: entry.group,
                                 problemCount: snapshot.problemCount(for: card))
             } else {
                 // The account was removed or hidden: say so rather than show another one (ADR 0018).
@@ -78,7 +81,7 @@ struct TokenMeterWidget: Widget {
                 .containerBackground(for: .widget) { WidgetFill(skin: entry.snapshot?.skin ?? .system) }
         }
         .configurationDisplayName("AI quota")
-        .description("How much is left of one account's plan. Edit the widget to choose the account.")
+        .description("How much is left of one account's plan. Edit the widget to choose the account, and its group of models when it has several.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

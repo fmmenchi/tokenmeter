@@ -1,7 +1,8 @@
 import Foundation
 
 /// The folders of a tool (ADR 0014): which folder is a Claude Code or a Codex CLI one, who is signed in there, and where
-/// the app looks for one nobody named. Read only, and the email is the one thing read from a file of credentials.
+/// the app looks for one nobody named. Read only, and the email is the one thing read from a file of credentials. The
+/// Antigravity CLI's folder says only that the CLI is installed (ADR 0022): its login is asked of the CLI, not read here.
 public enum AccountFolders {
     /// A folder of a tool, with the email it is signed in with when there is one.
     public struct Found: Equatable, Sendable {
@@ -26,7 +27,7 @@ public enum AccountFolders {
     }
 
     /// Whether `folder` holds what the tool leaves in its folder: `.claude.json` and `projects/` for Claude Code,
-    /// `auth.json` and `config.toml` for the Codex CLI.
+    /// `auth.json` and `config.toml` for the Codex CLI, `cli.log` for the Antigravity CLI.
     public static func isFolder(_ folder: URL, of tool: AccountTool) -> Bool {
         let fileManager = FileManager.default
         func exists(_ name: String, directory: Bool) -> Bool {
@@ -37,6 +38,7 @@ public enum AccountFolders {
         switch tool {
         case .claudeCode: return exists(".claude.json", directory: false) && exists("projects", directory: true)
         case .codexCLI: return exists("auth.json", directory: false) && exists("config.toml", directory: false)
+        case .antigravityCLI: return exists("cli.log", directory: false)
         }
     }
 
@@ -47,7 +49,8 @@ public enum AccountFolders {
 
     /// The email the folder is signed in with: `oauthAccount.emailAddress` of Claude Code's `.claude.json`, or the `email`
     /// claim of the identity token in the Codex CLI's `auth.json`. The token is decoded and nothing of it is kept; a login
-    /// with an API key, or a token that cannot be read, gives nil.
+    /// with an API key, or a token that cannot be read, gives nil. The Antigravity CLI's folder has no file to read: nil, and
+    /// the app asks the CLI (ADR 0022).
     public static func email(in folder: URL, tool: AccountTool) -> String? {
         switch tool {
         case .claudeCode:
@@ -60,10 +63,13 @@ public enum AccountFolders {
                   let tokens = object["tokens"] as? [String: Any],
                   let token = tokens["id_token"] as? String else { return nil }
             return claim("email", of: token)
+        case .antigravityCLI:
+            return nil
         }
     }
 
-    /// Every folder of a tool at the top of the person's home: the hidden folders there, and the defaults. Never deeper.
+    /// Every folder of a tool at the top of the person's home: the hidden folders there, and the defaults, the Antigravity
+    /// CLI's folder in `~/.gemini` among them. Never deeper than that.
     public static func scan(userHome: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Found] {
         let fileManager = FileManager.default
         var candidates = AccountTool.allCases.map { folder(of: nil, tool: $0, userHome: userHome) }

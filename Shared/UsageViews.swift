@@ -19,7 +19,10 @@ extension WindowUsage {
     /// raw total and say nothing about plan use.
     var tokensText: String { "\((tokens.input + tokens.output).compactTokens) tokens" }
 
-    func detailText(at now: Date) -> String {
+    /// The line under the bar. A provider that counts no tokens (ADR 0022) has the same line with its "N tokens" part left out:
+    /// not another form, because nothing is counted.
+    func detailText(at now: Date, countsTokens: Bool = true) -> String {
+        let tokens: String? = countsTokens ? tokensText : nil
         if source == .reported, remainingFraction == 0 {
             let quota = isStale(at: now) ? "last reported quota exhausted" : "quota exhausted"
             let reset: String?
@@ -30,15 +33,42 @@ extension WindowUsage {
             } else {
                 reset = nil
             }
-            return [tokensText, quota, reset].compactMap { $0 }.joined(separator: " · ")
+            return [tokens, quota, reset].compactMap { $0 }.joined(separator: " · ")
         }
         return switch source {
         case .reported where isStale(at: now):
-            [tokensText, resetText(at: now).map { "resets \($0)" }, "quota may be lower"]
+            [tokens, resetText(at: now).map { "resets \($0)" }, "quota may be lower"]
                 .compactMap { $0 }.joined(separator: " · ")
-        case .reported: [tokensText, resetText(at: now).map { "resets \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        case .reported: [tokens, resetText(at: now).map { "resets \($0)" }].compactMap { $0 }.joined(separator: " · ")
         case .reset: "window reset · not used since"
-        case .consumptionOnly: "no quota · \(tokensText)"
+        case .consumptionOnly: countsTokens ? "no quota · \(tokensText)" : "no quota"
+        }
+    }
+}
+
+extension ProviderSnapshot {
+    /// The groups of models the windows are of, in the card's order; empty for a card without groups (ADR 0022).
+    var groups: [String] { WidgetGauges.groups(of: self) }
+
+    /// The windows that are not a model's limit, of one group or of the provider as a whole.
+    func ownWindows(in group: String?) -> [WindowUsage] { windows.filter { $0.window.scope == nil && $0.window.group == group } }
+
+    /// The limits of models that are part of `window`, resolved at `now`, in the card's order (ADR 0002, 0022).
+    func models(of window: WindowUsage, at now: Date) -> [WindowUsage] {
+        windows.filter { $0.window.scope != nil && $0.window.parentID == window.window.id }.map { resolved($0, at: now) }
+    }
+}
+
+/// The name of a group of models over its windows (ADR 0022), as the provider gives it: in the caption weight and the secondary
+/// colour, and a thin divider over every section but the first.
+struct GroupHeader: View {
+    let name: String
+    let isFirst: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !isFirst { Divider() }
+            Text(name).font(.caption.weight(.semibold)).captionColour().lineLimit(1)
         }
     }
 }
@@ -125,6 +155,8 @@ struct WindowRow: View {
     var showsPace = false
     /// Say in the detail line, in short, when the quota runs out (ADR 0002). It is the widget's answer: it has no hover.
     var showsRunOut = false
+    /// False for a provider that counts no tokens (ADR 0022): the detail line says the quota alone.
+    var countsTokens = true
 
     var body: some View {
         // The mark sticks out 2 points above and below its bar, so the panel leaves 2 more between the lines than the widget.
@@ -163,11 +195,11 @@ struct WindowRow: View {
     /// and in the notice colour: "3.4B tokens · out Thu 6 pm · resets in 3d 14h".
     @ViewBuilder private var detail: some View {
         if showsRunOut, usage.remainingFraction != 0, let phrase = usage.runsOutShortText(at: now) {
-            (Text("\(usage.tokensText) · ") + Text(phrase).fontWeight(.semibold).foregroundColor(skin?.middle ?? .orange)
+            (Text(countsTokens ? "\(usage.tokensText) · " : "") + Text(phrase).fontWeight(.semibold).foregroundColor(skin?.middle ?? .orange)
                 + Text(usage.resetText(at: now).map { " · resets \($0)" } ?? ""))
                 .font(.caption2).captionColour()
         } else {
-            Text(usage.detailText(at: now)).font(.caption2).captionColour()
+            Text(usage.detailText(at: now, countsTokens: countsTokens)).font(.caption2).captionColour()
         }
     }
 }
@@ -273,11 +305,14 @@ struct ProviderBlock: View {
                     PaceInfo()
                 }
             }
-            ForEach(snapshot.windows.filter { $0.window.scope == nil }, id: \.window.id) { window in
-                WindowRow(usage: snapshot.resolved(window, at: now),
-                          models: snapshot.windows.filter { $0.window.scope != nil && $0.window.name == window.window.name }
-                              .map { snapshot.resolved($0, at: now) },
-                          showsPace: showsPace, showsRunOut: showsRunOut)
+            // A card whose windows are of groups of models has a section for each group (ADR 0022); any other, its windows alone.
+            let groups: [String?] = snapshot.groups.isEmpty ? [nil] : snapshot.groups
+            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                if let group { GroupHeader(name: group, isFirst: index == 0) }
+                ForEach(snapshot.ownWindows(in: group), id: \.window.id) { window in
+                    WindowRow(usage: snapshot.resolved(window, at: now), models: snapshot.models(of: window, at: now),
+                              showsPace: showsPace, showsRunOut: showsRunOut, countsTokens: snapshot.countsTokens)
+                }
             }
         }
     }

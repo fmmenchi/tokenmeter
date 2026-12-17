@@ -7,12 +7,15 @@ public struct ProviderInfo: Sendable {
     public let windows: [WindowSpec]
     /// Shown while no quota has been seen, e.g. how to turn the quota on.
     public let setupHint: String?
+    /// False for a provider that has no log of tokens to read, only a quota (ADR 0022): its lines say the quota alone.
+    public let countsTokens: Bool
 
-    public init(provider: Provider, title: String, windows: [WindowSpec], setupHint: String? = nil) {
+    public init(provider: Provider, title: String, windows: [WindowSpec], setupHint: String? = nil, countsTokens: Bool = true) {
         self.provider = provider
         self.title = title
         self.windows = windows
         self.setupHint = setupHint
+        self.countsTokens = countsTokens
     }
 }
 

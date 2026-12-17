@@ -36,36 +36,13 @@ struct ArrangeableCard: View {
                     disabled: card.isShown && !canHide, help: card.isShown && !canHide ? "One provider always stays" : "",
                     action: onToggleShown)
             }
-            ForEach(snapshot.windows.filter { $0.window.scope == nil }, id: \.window.id) { window in
-                let usage = snapshot.resolved(window, at: now)
-                let id = window.window.id
-                let shown = card.shown.contains(id)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(usage.window.label).font(.caption.weight(.medium))
-                        Spacer()
-                        Text(figure(of: usage))
-                            .font(.caption.bold().monospacedDigit())
-                        let isLocked = id == lockedWindow
-                        let eyeLabel: String = shown ? "Hide \(usage.window.label)" : "Show \(usage.window.label)"
-                        let eyeHelp: String = isLocked ? "The last window stays on: hide the card instead" : ""
-                        Eye(isOn: shown, label: eyeLabel, disabled: isLocked, help: eyeHelp, action: { onToggleWindow(id) })
-                    }
-                    QuotaBar(fraction: usage.remainingFraction.map { display.fraction(remaining: $0) },
-                             tint: usage.tint(in: skin), faded: usage.isApproximate(at: now), emptyIsEmpty: display == .used)
-                    ForEach(card.models.filter { $0.parent == id }) { model in
-                        if let usage = snapshot.windows.first(where: { $0.window.id == model.id }).map({ snapshot.resolved($0, at: now) }) {
-                            let on = card.shownModels.contains(model.id)
-                            HStack(spacing: 6) {
-                                ScopedWindowRow(usage: usage)
-                                Eye(isOn: on, label: on ? "Hide \(model.label)" : "Show \(model.label)", disabled: !shown,
-                                    help: shown ? "" : "Part of \(usage.window.label): shown only with it", action: { onToggleModel(model.id, !on) })
-                            }
-                        }
-                    }
-                    Text(usage.detailText(at: now)).font(.caption2).captionColour()
+            // The sections of a card with groups of models, as on the locked panel (ADR 0022).
+            let groups: [String?] = snapshot.groups.isEmpty ? [nil] : snapshot.groups
+            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                if let group { GroupHeader(name: group, isFirst: index == 0) }
+                ForEach(snapshot.ownWindows(in: group), id: \.window.id) { window in
+                    windowRows(window)
                 }
-                .opacity(shown ? 1 : 0.45)
             }
         }
         .padding(10)
@@ -75,6 +52,39 @@ struct ArrangeableCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: isDropTarget ? 2 : 0))
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(isDropTarget ? 0.12 : 0)))
         .help("Drag to reorder")
+    }
+
+    /// One window of the card: its label, figure and eye, its bar, its models' lines with their eyes, and its detail.
+    private func windowRows(_ window: WindowUsage) -> some View {
+        let usage = snapshot.resolved(window, at: now)
+        let id = window.window.id
+        let shown = card.shown.contains(id)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(usage.window.label).font(.caption.weight(.medium))
+                Spacer()
+                Text(figure(of: usage))
+                    .font(.caption.bold().monospacedDigit())
+                let isLocked = id == lockedWindow
+                let eyeLabel: String = shown ? "Hide \(usage.window.label)" : "Show \(usage.window.label)"
+                let eyeHelp: String = isLocked ? "The last window stays on: hide the card instead" : ""
+                Eye(isOn: shown, label: eyeLabel, disabled: isLocked, help: eyeHelp, action: { onToggleWindow(id) })
+            }
+            QuotaBar(fraction: usage.remainingFraction.map { display.fraction(remaining: $0) },
+                     tint: usage.tint(in: skin), faded: usage.isApproximate(at: now), emptyIsEmpty: display == .used)
+            ForEach(card.models.filter { $0.parent == id }) { model in
+                if let usage = snapshot.windows.first(where: { $0.window.id == model.id }).map({ snapshot.resolved($0, at: now) }) {
+                    let on = card.shownModels.contains(model.id)
+                    HStack(spacing: 6) {
+                        ScopedWindowRow(usage: usage)
+                        Eye(isOn: on, label: on ? "Hide \(model.label)" : "Show \(model.label)", disabled: !shown,
+                            help: shown ? "" : "Part of \(usage.window.label): shown only with it", action: { onToggleModel(model.id, !on) })
+                    }
+                }
+            }
+            Text(usage.detailText(at: now, countsTokens: snapshot.countsTokens)).font(.caption2).captionColour()
+        }
+        .opacity(shown ? 1 : 0.45)
     }
 
     /// The figure of a window in the card: what is left, or "unknown" when no quota was seen.

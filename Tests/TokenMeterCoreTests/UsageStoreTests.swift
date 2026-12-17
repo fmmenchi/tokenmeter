@@ -391,6 +391,74 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertEqual(store.readings(provider: chatgpt).map(\.usedPercent), [64, 66])
     }
 
+    // MARK: ADR 0022: a reading belongs to a group
+
+    func testTwoGroupsOfTheSameLengthAndResetAreTwoReadings() throws {
+        let store = try UsageStore(url: try fileURL())
+        let gemini = UsageStore.Reading(provider: Provider(rawValue: "antigravity"), windowMinutes: 10_080, group: "Gemini Models",
+                                        resetsAt: Date(timeIntervalSince1970: 7 * day), usedPercent: 37,
+                                        firstObserved: Date(timeIntervalSince1970: 100), lastObserved: Date(timeIntervalSince1970: 100),
+                                        source: "live")
+        let claude = UsageStore.Reading(provider: Provider(rawValue: "antigravity"), windowMinutes: 10_080, group: "Claude and GPT Models",
+                                        resetsAt: Date(timeIntervalSince1970: 7 * day), usedPercent: 80,
+                                        firstObserved: Date(timeIntervalSince1970: 100), lastObserved: Date(timeIntervalSince1970: 100),
+                                        source: "live")
+        let whole = UsageStore.Reading(provider: Provider(rawValue: "antigravity"), windowMinutes: 10_080,
+                                       resetsAt: Date(timeIntervalSince1970: 7 * day), usedPercent: 5, source: "live")
+        store.upsert([gemini, claude, whole])
+        let stored = store.readings(provider: Provider(rawValue: "antigravity"))
+        XCTAssertEqual(stored.map(\.group), [nil, "Claude and GPT Models", "Gemini Models"], "the whole first, then the groups by name")
+        XCTAssertEqual(stored.map(\.usedPercent), [5, 80, 37])
+
+        store.upsert([UsageStore.Reading(provider: Provider(rawValue: "antigravity"), windowMinutes: 10_080, group: "Gemini Models",
+                                         resetsAt: Date(timeIntervalSince1970: 7 * day + 30), usedPercent: 41,
+                                         firstObserved: Date(timeIntervalSince1970: 700), lastObserved: Date(timeIntervalSince1970: 700),
+                                         source: "live")])
+        let again = store.readings(provider: Provider(rawValue: "antigravity"))
+        XCTAssertEqual(again.count, 3, "a reset a few seconds off is the same window of its group")
+        XCTAssertEqual(again.first { $0.group == "Gemini Models" }?.usedPercent, 41)
+        XCTAssertEqual(again.first { $0.group == "Claude and GPT Models" }?.usedPercent, 80, "the other group is not touched")
+    }
+
+    func testAFileOfVersionFiveGainsTheGroupAndKeepsItsRowsAndParts() throws {
+        let url = try fileURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        let day = 86_400
+        let sql = """
+            CREATE TABLE messages(provider TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL, model TEXT, input INTEGER NOT NULL,
+              output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, PRIMARY KEY(provider, key)) WITHOUT ROWID;
+            CREATE TABLE readings(provider TEXT NOT NULL, window_minutes INTEGER NOT NULL, scope TEXT NOT NULL, resets_at INTEGER NOT NULL,
+              started_at INTEGER NOT NULL DEFAULT 0, used_percent REAL NOT NULL, first_observed REAL, last_observed REAL,
+              source TEXT NOT NULL, PRIMARY KEY(provider, window_minutes, scope, resets_at, started_at)) WITHOUT ROWID;
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+            INSERT INTO messages VALUES('claude', 'm1', 100, 'fable', 1, 2, 3, 4);
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), 0, 64, 100, \(2 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, '', \(7 * day), \(4 * day), 80, \(4 * day), \(6 * day), 'live');
+            INSERT INTO readings VALUES('chatgpt', 10080, 'Fable', \(7 * day), 0, 100, 100, \(2 * day), 'log');
+            INSERT INTO meta VALUES('last_ingest.chatgpt', '12345');
+            PRAGMA user_version = 5;
+            """
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+
+        let store = try UsageStore(url: url)
+        let stored = store.readings(provider: chatgpt)
+        XCTAssertEqual(stored.map(\.usedPercent), [64, 100, 80])
+        XCTAssertEqual(stored.map(\.group), [nil, nil, nil], "every reading of before is the provider's as a whole")
+        XCTAssertEqual(stored.map(\.startedAt), [nil, nil, Date(timeIntervalSince1970: TimeInterval(4 * day))], "the parts stay")
+        XCTAssertEqual(stored.map(\.source), ["live", "log", "live"])
+        XCTAssertEqual(stored.map(\.scope), [nil, "Fable", nil])
+        XCTAssertEqual(store.messageCount(), 1)
+        XCTAssertEqual(store.lastIngest(provider: chatgpt), Date(timeIntervalSince1970: 12345))
+        XCTAssertEqual(try UsageStore.readOnly(url: url).readings(provider: chatgpt).count, 3, "and the file is of this version")
+        // The grouped key is in use: a reading of a group of the same window is a row of its own.
+        store.upsert([UsageStore.Reading(provider: chatgpt, windowMinutes: 10_080, group: "G", resetsAt: Date(timeIntervalSince1970: TimeInterval(7 * day)),
+                                         usedPercent: 10, source: "live")])
+        XCTAssertEqual(store.readings(provider: chatgpt).count, 4)
+    }
+
     func testAFileOfVersionFourPutsTheFalsePartsOfAWindowBackTogether() throws {
         let url = try fileURL()
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

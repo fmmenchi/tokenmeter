@@ -110,10 +110,40 @@ final class ProviderTests: XCTestCase {
         }
     }
 
-    func testStandardListHoldsClaudeThenChatGPT() throws {
+    /// ADR 0022: an account of a tool without a folder is the seed entry with its title, whatever folder is given.
+    func testTheTemplateOfAToolWithoutAFolderHasNoHomeAndEditingKeepsItSo() throws {
+        let entry = ProviderConfigFile.entry(for: .antigravityCLI, id: "mario-rossi-example-com", title: "mario.rossi@example.com", home: "")
+        XCTAssertEqual(entry["id"] as? String, "mario-rossi-example-com")
+        XCTAssertEqual(entry["title"] as? String, "mario.rossi@example.com")
+        XCTAssertNil(entry["home"], "the login is the Mac's: no folder to name")
+        XCTAssertEqual(entry["integration"] as? String, "antigravity-cli")
+        let named = ProviderConfigFile.entry(for: .antigravityCLI, id: "x", title: "T", home: "~/.gemini/antigravity-cli")
+        XCTAssertNil(named["home"])
+        let edited = ProviderConfigFile.edited(entry, tool: .antigravityCLI, title: "Antigravity · work", home: "~/elsewhere")
+        XCTAssertEqual(edited["title"] as? String, "Antigravity · work")
+        XCTAssertNil(edited["home"])
+    }
+
+    func testStandardListHoldsClaudeThenChatGPTThenAntigravity() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let sources = Providers.standard(config: dir.appendingPathComponent("providers.json"), home: dir)
-        XCTAssertEqual(sources.map(\.info.provider), [.claude, .chatgpt])
+        XCTAssertEqual(sources.map(\.info.provider), [.claude, .chatgpt, Provider(rawValue: "antigravity")])
+    }
+
+    /// ADR 0022: the seed has the Antigravity entry, a quota from a command and no file.
+    func testTheSeedsAntigravityEntryNamesNoFileAndCountsNoTokens() throws {
+        let entry = try XCTUnwrap(ProviderConfigFile.seed().providers.first { $0.id == "antigravity" })
+        XCTAssertEqual(entry.title, "Antigravity")
+        XCTAssertEqual(entry.windows, [300, 10080])
+        XCTAssertEqual(entry.integration, "antigravity-cli")
+        XCTAssertEqual(entry.setupHint, "install the Antigravity CLI (agy) and sign in")
+        XCTAssertNil(entry.log)
+        XCTAssertNil(entry.quota)
+        XCTAssertNil(entry.plan)
+        XCTAssertNil(entry.home)
+        let source = ConfiguredSource(entry)
+        XCTAssertFalse(source.info.countsTokens)
+        XCTAssertEqual(source.info.windows.map(\.id), ["5h", "7d"])
     }
 }

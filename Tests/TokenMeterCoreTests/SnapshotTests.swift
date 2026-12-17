@@ -300,6 +300,111 @@ final class PlanNameTests: XCTestCase {
     }
 }
 
+/// ADR 0022: a window can belong to a group of models, and a provider says whether it counts tokens.
+final class GroupedWindowTests: XCTestCase {
+    func testTheIdOfAWindowCarriesItsGroupAndAnUngroupedOneKeepsItsId() {
+        XCTAssertEqual(WindowSpec.week.id, "7d")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, scope: "Fable").id, "7d:Fable")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, group: "Gemini Models").id, "Gemini Models/7d")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, scope: "Flash", group: "Gemini Models").id, "Gemini Models/7d:Flash")
+    }
+
+    func testAModelsLimitNamesTheWindowItIsPartOf() {
+        let model = WindowSpec(name: "7d", duration: 604_800, scope: "Flash", group: "Gemini Models")
+        XCTAssertEqual(model.parentID, "Gemini Models/7d")
+        XCTAssertEqual(WindowSpec(name: "7d", duration: 604_800, scope: "Fable").parentID, "7d")
+        XCTAssertEqual(WindowSpec.session.parentID, "5h", "an unscoped window is its own parent")
+    }
+
+    func testAWindowOfBeforeDecodesWithoutAGroupAndASnapshotOfBeforeCountsTokens() throws {
+        let older = Data(#"{"name":"7d","duration":604800}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(WindowSpec.self, from: older).group)
+        let spec = WindowSpec(name: "7d", duration: 604_800, group: "Gemini Models")
+        XCTAssertEqual(try JSONDecoder().decode(WindowSpec.self, from: JSONEncoder().encode(spec)), spec)
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let provider = Data(#"{"provider":"claude","windows":[]}"#.utf8)
+        XCTAssertTrue(try decoder.decode(ProviderSnapshot.self, from: provider).countsTokens)
+        let snapshot = ProviderSnapshot(provider: Provider(rawValue: "antigravity"), windows: [], countsTokens: false)
+        XCTAssertFalse(try decoder.decode(ProviderSnapshot.self, from: JSONEncoder().encode(snapshot)).countsTokens)
+    }
+}
+
+/// ADR 0022: the builder draws a window for each group a reading names.
+final class GroupedBuilderTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let antigravity = Provider(rawValue: "antigravity")
+
+    private func quota(_ group: String, minutes: Int? = 10080, used: Double = 40, name: String? = nil, scope: String? = nil,
+                       resetsIn: TimeInterval = 86_400) -> ReportedQuota {
+        ReportedQuota(usedPercent: used, windowMinutes: minutes, resetsAt: now.addingTimeInterval(resetsIn), observedAt: now,
+                      scope: scope, group: group, windowName: name)
+    }
+
+    private func build(_ reported: [ReportedQuota], windows: [WindowSpec] = [.session, .week]) -> ProviderSnapshot {
+        SnapshotBuilder.providerSnapshot(provider: antigravity, events: [], windows: windows, reported: reported,
+                                         countsTokens: false, now: now)
+    }
+
+    func testAGroupedQuotaMakesTheWindowOfItsLengthWithTheGroup() {
+        let result = build([quota("Gemini Models")])
+        XCTAssertEqual(result.windows.map(\.window.id), ["Gemini Models/7d"], "the five hours were not read: not drawn")
+        XCTAssertEqual(result.windows[0].remainingFraction ?? 0, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(result.windows[0].source, .reported)
+        XCTAssertFalse(result.countsTokens)
+    }
+
+    func testTwoGroupsOfTheSameLengthAreTwoWindowsInTheOrderOfTheGroups() {
+        let result = build([quota("Gemini Models", minutes: 300, used: 10), quota("Gemini Models", used: 20),
+                            quota("Claude and GPT Models", used: 30), quota("Claude and GPT Models", minutes: 300, used: 5)])
+        XCTAssertEqual(result.windows.map(\.window.id),
+                       ["Gemini Models/5h", "Gemini Models/7d", "Claude and GPT Models/5h", "Claude and GPT Models/7d"],
+                       "the groups in the order read, the windows of each in the provider's order")
+        XCTAssertEqual(result.windows.map { Int(($0.remainingFraction ?? 0) * 100) }, [90, 80, 95, 70])
+    }
+
+    func testWithoutAGroupTheWindowsAreDrawnAsBefore() {
+        let result = build([])
+        XCTAssertEqual(result.windows.map(\.window.id), ["5h", "7d"])
+        XCTAssertEqual(result.windows.map(\.source), [.consumptionOnly, .consumptionOnly], "unknown, with the hint")
+    }
+
+    func testAGroupedQuotaOfALengthTheProviderHasNotIsLeftOut() {
+        XCTAssertEqual(build([quota("Gemini Models", minutes: 1440)]).windows, [])
+    }
+
+    func testAQuotaOfAnUnknownLengthIsDrawnUnderItsOwnNameWithNoPace() {
+        let result = build([quota("Gemini Models"), quota("Gemini Models", minutes: nil, used: 25, name: "Daily limit")])
+        XCTAssertEqual(result.windows.map(\.window.id), ["Gemini Models/7d", "Gemini Models/Daily limit"])
+        let daily = result.windows[1]
+        XCTAssertEqual(daily.window.duration, 0)
+        XCTAssertEqual(daily.remainingFraction ?? 0, 0.75, accuracy: 1e-9)
+        XCTAssertNil(daily.pace(at: now), "no length, no pace mark")
+    }
+
+    func testAModelsLimitInAGroupIsPartOfThatGroupsWindow() {
+        let result = build([quota("Gemini Models"), quota("Gemini Models", used: 70, scope: "Flash"),
+                            quota("Claude and GPT Models", used: 10)])
+        XCTAssertEqual(result.windows.map(\.window.id), ["Gemini Models/7d", "Claude and GPT Models/7d", "Gemini Models/7d:Flash"])
+        let model = result.windows[2]
+        XCTAssertEqual(model.window.group, "Gemini Models")
+        XCTAssertEqual(result.resolved(model, at: now), model, "its window has not moved on")
+    }
+
+    func testPreferencesKeepAGroupedWindowAndItsModels() {
+        let provider = build([quota("Gemini Models"), quota("Gemini Models", used: 70, scope: "Flash"), quota("Claude and GPT Models")])
+        let snapshot = Snapshot(generatedAt: now, providers: [provider])
+        let preferences = MemoryDisplayPreferences()
+        preferences.setWindows(["Gemini Models/7d"], for: "antigravity")
+        XCTAssertEqual(snapshot.applying(preferences).providers[0].windows.map(\.window.id), ["Gemini Models/7d", "Gemini Models/7d:Flash"])
+        preferences.setWindows(["Claude and GPT Models/7d"], for: "antigravity")
+        XCTAssertEqual(snapshot.applying(preferences).providers[0].windows.map(\.window.id), ["Claude and GPT Models/7d"],
+                       "the model of the other group goes with its window")
+        XCTAssertFalse(snapshot.applying(preferences).providers[0].countsTokens, "the flag survives the preferences")
+    }
+}
+
 final class ModelLimitTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
 

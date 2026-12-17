@@ -26,17 +26,19 @@ A small Mac app that shows, in the menu bar, how much of your **Claude** and **C
 
 ## Where the numbers come from
 
-tokenmeter reads files that **Claude Code** and the **Codex CLI** already leave on your Mac:
+tokenmeter reads files that **Claude Code** and the **Codex CLI** already leave on your Mac, and asks the **Antigravity CLI**
+for its quota:
 
-| For                     | It reads                                                                                             |
-| :---------------------- | :--------------------------------------------------------------------------------------------------- |
-| Claude usage            | `~/.claude/projects/**/*.jsonl`                                                                      |
-| Claude quota            | `~/.tokenmeter/claude-statusline.json`, written by a status line ([guide](./enable-claude-quota.md)) |
-| Claude plan             | `~/.claude.json`                                                                                     |
-| ChatGPT usage and quota | `~/.codex/sessions/**/rollout-*.jsonl`                                                               |
-| The history             | its own file, `~/Library/Application Support/TokenMeter/usage.sqlite`, filled from the files above   |
+| For                     | It reads                                                                                                   |
+| :---------------------- | :--------------------------------------------------------------------------------------------------------- |
+| Claude usage            | `~/.claude/projects/**/*.jsonl`                                                                            |
+| Claude quota            | `~/.tokenmeter/claude-statusline.json`, written by a status line ([guide](./enable-claude-quota.md))       |
+| Claude plan             | `~/.claude.json`                                                                                           |
+| ChatGPT usage and quota | `~/.codex/sessions/**/rollout-*.jsonl`                                                                     |
+| Antigravity quota       | the answer of `agy usage --json`, run every ten minutes; no tokens are counted ([accounts](./accounts.md)) |
+| The history             | its own file, `~/Library/Application Support/TokenMeter/usage.sqlite`, filled from the files above         |
 
-If you do not use one of the two tools, its entry stays empty; the other keeps working.
+If you do not use one of the tools, its entry stays empty; the others keep working.
 
 ## Does it cost anything?
 

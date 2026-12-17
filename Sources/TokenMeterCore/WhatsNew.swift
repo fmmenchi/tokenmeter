@@ -12,6 +12,8 @@ public struct WhatsNewEntry: Equatable, Sendable {
 /// has features is released.
 public enum WhatsNew {
     public static let entries: [WhatsNewEntry] = [
+        WhatsNewEntry(version: "0.20.0", title: "Antigravity has a card",
+                      detail: "The quota of the Antigravity CLI, read from agy usage: a section for each group of models, with its 5 hours and its Weekly. Settings › Accounts adds it; the widget shows one group."),
         WhatsNewEntry(version: "0.19.0", title: "Early resets in the stats",
                       detail: "When a provider resets a window before its time, the stats keep the week as one block with a line where it stood before, and the suggestion counts what you used before and after."),
         WhatsNewEntry(version: "0.18.0", title: "A widget for each account",

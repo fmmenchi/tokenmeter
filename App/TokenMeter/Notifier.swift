@@ -51,9 +51,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 }
 
 extension LimitNotice {
-    /// "Claude · Weekly", and for a model's limit "Claude · Weekly · Fable".
+    /// "Claude · Weekly", and for a model's limit "Claude · Weekly · Fable"; a window of a group of models names the group,
+    /// "Antigravity · Gemini Models · Weekly" (ADR 0022).
     var title: String {
-        ([providerTitle, window.window.label] + [window.window.scope].compactMap { $0 }).joined(separator: " · ")
+        [providerTitle, window.window.group, window.window.label, window.window.scope].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// One line: what is left, or what is used when the bars read that way (ADR 0006), and when it resets; the notice that the pace

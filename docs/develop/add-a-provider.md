@@ -12,7 +12,7 @@ do not.
 
 ## Intent
 
-Show a third provider next to Claude and ChatGPT without touching the window maths, the bars or
+Show another provider next to Claude, ChatGPT and Antigravity without touching the window maths, the bars or
 the panel. The split is in [ADR 0003](../adr/0003-providers-in-one-config-file.md): the app owns what is the
 same for everyone, and a provider declares only what is its own.
 
@@ -57,6 +57,18 @@ swift run tokenmeter-probe
 ```
 
 The probe prints each provider's windows from the same `Collector` the app uses.
+
+## A quota from a command
+
+A tool that keeps no file but answers a command, as the Antigravity CLI does, is a `Fill` rather than a source
+([ADR 0021](../adr/0021-how-the-facts-get-in.md), [ADR 0022](../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md)):
+it declares a `schedule` (`.provider(background:atMostEvery:)`, how often the app may make the tool act) and `fill(_:)` returns
+a `FillResult`, `updated` with a `ProviderReading`, `unavailable` with a reason when the tool is not there, or `failed`. The
+app holds the reading in memory, gives it to `Collector.snapshot(live:)` and `UsageIngestor.ingest(live:)`, and the reason of
+an `unavailable` fill is the card's hint while nothing reports a quota. `AntigravityUsage.swift` is the model: it finds the
+command where `claude` is looked for, runs it with its output read as it comes and a timeout that holds no thread, and parses
+the answer tolerantly. A quota that names a group of models sets `ReportedQuota.group`; the builder makes it the provider's
+window of that length with the group, and everything downstream keeps the group.
 
 ## Step 4 (optional): Report its problems
 

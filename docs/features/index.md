@@ -44,7 +44,9 @@ are [ADRs](../adr), and its overview links them.
 
 ## In design and build
 
-No features are currently in design or build.
+| Feature                                                                                                                      | Date       | Pages                                                                                           |
+| :--------------------------------------------------------------------------------------------------------------------------- | :--------- | :---------------------------------------------------------------------------------------------- |
+| [Antigravity](./2026-12-16-antigravity/index.md): a card for the Antigravity CLI's login, a section for each group of models | 2026-12-16 | [Overview](./2026-12-16-antigravity/index.md), [Proposal](./2026-12-16-antigravity/proposal.md) |
 
 ## The pattern: from idea to implemented
 

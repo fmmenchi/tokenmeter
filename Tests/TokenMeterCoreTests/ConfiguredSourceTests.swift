@@ -28,6 +28,18 @@ final class ConfiguredSourceTests: XCTestCase {
         """
     }
 
+    func testAnEntryWithoutALogCountsNoTokens() throws {
+        let quota = try source(#"{"id":"antigravity","title":"Antigravity","windows":[300,10080],"setupHint":"sign in"}"#)
+        XCTAssertFalse(quota.info.countsTokens)
+        XCTAssertEqual(quota.info.windows.map(\.name), ["5h", "7d"])
+        XCTAssertEqual(quota.info.setupHint, "sign in")
+        let reading = quota.read(since: epoch)
+        XCTAssertEqual(reading.events, [])
+        XCTAssertEqual(reading.quotas, [])
+        let logged = try source(claudeConfig(logs: try tempDir(), quota: try tempDir().appendingPathComponent("q.json")))
+        XCTAssertTrue(logged.info.countsTokens)
+    }
+
     func testConfigReadsEventsAndQuotaFromAFile() throws {
         let dir = try tempDir()
         let lines = [
@@ -277,8 +289,8 @@ final class ConfiguredSourceTests: XCTestCase {
         let dir = try tempDir()
         let url = dir.appendingPathComponent("sub/providers.json")
 
-        XCTAssertEqual(Providers.standard(config: url, home: dir).map(\.info.title), ["Claude", "ChatGPT"])
-        XCTAssertEqual(try ProviderConfigFile.load(from: url)?.providers.map(\.id), ["claude", "chatgpt"],
+        XCTAssertEqual(Providers.standard(config: url, home: dir).map(\.info.title), ["Claude", "ChatGPT", "Antigravity"])
+        XCTAssertEqual(try ProviderConfigFile.load(from: url)?.providers.map(\.id), ["claude", "chatgpt", "antigravity"],
                        "the first run wrote the file")
 
         try #"{"version":1,"providers":[{"id":"gemini","title":"Gemini","windows":[300]}]}"#
@@ -303,7 +315,7 @@ final class ConfiguredSourceTests: XCTestCase {
         let url = dir.appendingPathComponent("providers.json")
         try "broken".write(to: url, atomically: true, encoding: .utf8)
 
-        XCTAssertEqual(Providers.standard(config: url, home: dir).map(\.info.title), ["Claude", "ChatGPT"])
+        XCTAssertEqual(Providers.standard(config: url, home: dir).map(\.info.title), ["Claude", "ChatGPT", "Antigravity"])
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "broken", "never overwrite what the user wrote")
         XCTAssertFalse(ProviderConfigFile.writeSeed(to: url), "an existing file is left alone")
     }

@@ -2,7 +2,7 @@ import XCTest
 @testable import TokenMeterCore
 
 final class ProblemCensusTests: XCTestCase {
-    private let integrations = Integrations([ClaudeIntegration(script: nil), CodexIntegration()])
+    private let integrations = Integrations([ClaudeIntegration(script: nil), CodexIntegration(), AntigravityIntegration()])
 
     func testEveryKindHasATopicAnExplanationAndAUniqueId() {
         let census = integrations.census
@@ -31,12 +31,13 @@ final class ProblemCensusTests: XCTestCase {
         XCTAssertEqual(AppProblems.integrationNotFound.problem(detailID: "x").id, "general.integration.x")
     }
 
-    func testTheSeedNamesAnIntegrationForEachToolAndTheAppHasBoth() {
+    func testTheSeedNamesAnIntegrationForEachToolAndTheAppHasAll() {
         let seed = ProviderConfigFile.seed().providers
-        XCTAssertEqual(seed.map(\.integration), ["claude-status-line", "codex"])
+        XCTAssertEqual(seed.map(\.integration), ["claude-status-line", "codex", "antigravity-cli"])
         for id in seed.compactMap(\.integration) { XCTAssertNotNil(integrations[id], id) }
         XCTAssertEqual(integrations["codex"]?.tool, .codexCLI)
         XCTAssertEqual(integrations["claude-status-line"]?.tool, .claudeCode)
+        XCTAssertEqual(integrations["antigravity-cli"]?.tool, .antigravityCLI)
     }
 
     func testTheCensusHoldsTheKindsOfTheAppAndOfEveryIntegration() {

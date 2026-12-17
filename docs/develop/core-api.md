@@ -18,16 +18,16 @@ public protocol ProviderSource: Sendable {
 }
 ```
 
-| Type              | Fields                                                                                                   |
-| :---------------- | :------------------------------------------------------------------------------------------------------- |
-| `Provider`        | A string-backed id: `.claude`, `.chatgpt`, or `Provider(rawValue:)`.                                     |
-| `ProviderInfo`    | `provider`, `title`, `windows: [WindowSpec]`, `setupHint`.                                               |
-| `ProviderReading` | `events: [UsageEvent]`, `quotas: [ReportedQuota]`, `history: [WindowReading]`, `plan`, `quotaUpdatedAt`. |
-| `UsageEvent`      | `provider`, `date`, `tokens: TokenCounts`, `model`, `key` (both optional).                               |
-| `WindowReading`   | `windowMinutes`, `resetsAt`, `usedPercent`, `firstObserved`, `lastObserved`: a window a log reported.    |
-| `ReportedQuota`   | `usedPercent`, `windowMinutes`, `resetsAt`, `observedAt`.                                                |
-| `TokenCounts`     | `input`, `output`, `cacheRead`, `cacheWrite`, `total`, and `+`.                                          |
-| `WindowSpec`      | `name`, `duration`; `.session` (`5h`) and `.week` (`7d`).                                                |
+| Type              | Fields                                                                                                      |
+| :---------------- | :---------------------------------------------------------------------------------------------------------- |
+| `Provider`        | A string-backed id: `.claude`, `.chatgpt`, or `Provider(rawValue:)`.                                        |
+| `ProviderInfo`    | `provider`, `title`, `windows: [WindowSpec]`, `setupHint`, `countsTokens` (false for an entry with no log). |
+| `ProviderReading` | `events: [UsageEvent]`, `quotas: [ReportedQuota]`, `history: [WindowReading]`, `plan`, `quotaUpdatedAt`.    |
+| `UsageEvent`      | `provider`, `date`, `tokens: TokenCounts`, `model`, `key` (both optional).                                  |
+| `WindowReading`   | `windowMinutes`, `resetsAt`, `usedPercent`, `firstObserved`, `lastObserved`: a window a log reported.       |
+| `ReportedQuota`   | `usedPercent`, `windowMinutes`, `resetsAt`, `observedAt`, `scope`, `group`, `windowName`.                   |
+| `TokenCounts`     | `input`, `output`, `cacheRead`, `cacheWrite`, `total`, and `+`.                                             |
+| `WindowSpec`      | `name`, `duration`, `scope`, `group`; `.session` (`5h`) and `.week` (`7d`); `id` is `group/name:scope`.     |
 
 `read(since:)` must not throw and must tolerate bad lines: return what it could read.
 
@@ -84,12 +84,12 @@ let one = Collector(sources: [mySource]).snapshot(now: date) // your own list, f
 
 ## The snapshot
 
-| Type                 | Fields                                                                                |
-| :------------------- | :------------------------------------------------------------------------------------ |
-| `Snapshot`           | `generatedAt`, `providers: [ProviderSnapshot]`, `problems: [Problem]`.                |
-| `ProviderSnapshot`   | `provider`, `title`, `windows: [WindowUsage]`, `plan`, `quotaUpdatedAt`, `setupHint`. |
-| `WindowUsage`        | `window`, `tokens`, `remainingFraction?`, `source`, `resetsAt?`, `observedAt?`.       |
-| `WindowUsage.Source` | `reported`, `reset`, `consumptionOnly`.                                               |
+| Type                 | Fields                                                                                                |
+| :------------------- | :---------------------------------------------------------------------------------------------------- |
+| `Snapshot`           | `generatedAt`, `providers: [ProviderSnapshot]`, `problems: [Problem]`.                                |
+| `ProviderSnapshot`   | `provider`, `title`, `windows: [WindowUsage]`, `plan`, `quotaUpdatedAt`, `setupHint`, `countsTokens`. |
+| `WindowUsage`        | `window`, `tokens`, `remainingFraction?`, `source`, `resetsAt?`, `observedAt?`.                       |
+| `WindowUsage.Source` | `reported`, `reset`, `consumptionOnly`.                                                               |
 
 `WindowUsage.resolved(at:)` returns the window as it reads at a given time. `pace(at:)` returns its `Pace`:
 `aheadFraction`, the share of the window still ahead, which is where the mark on the bar goes (when the figure was observed
@@ -227,17 +227,22 @@ The view is `Shared/GaugeWidgetView.swift`, shared by the widget and the welcome
 
 A model's limit is a window with a scope ([ADR 0002](../adr/0002-quota-model-and-data-sources.md)).
 
-| Type                              | What it is                                                                                                                                                                                                                                                                                       |
-| :-------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WindowSpec.scope`                | A model's name, from the data; `WindowSpec.id` is the name, and the scope after a colon for a scoped window.                                                                                                                                                                                     |
-| `ReportedQuota.scope`             | The model a reported limit applies to; the builder makes it a window of its own under the one of the same length.                                                                                                                                                                                |
-| `ClaudeUsageRefresh`              | `refresh` runs `claude -p /usage --no-session-persistence --no-chrome` in the background for an account and says whether Claude Code's usage copy changed: `refreshed`, `unchanged` (not a failure), `notFound`, `timedOut` or `failed` ([ADR 0015](../adr/0015-claude-model-usage-refresh.md)). |
-| `ClaudeUsageCommand`              | `locate` finds Claude Code and `write` prepares an account-specific Terminal command for its interactive `/usage` screen ([ADR 0015](../adr/0015-claude-model-usage-refresh.md)).                                                                                                                |
-| `ClaudeStatusLine.Account`        | An entry's id and the folder Claude Code reads for it: `setUp`, `otherStatusLine`, `wrap` and `restore` take one ([ADR 0014](../adr/0014-accounts-and-the-home-of-a-provider.md)).                                                                                                               |
-| `ProviderReading.absent`          | Lengths in minutes of windows the plan lacks, when fresh data says so ([ADR 0002](../adr/0002-quota-model-and-data-sources.md)).                                                                                                                                                                 |
-| `DisplayPreferences.hiddenModels` | The models of a provider the person turned off; a model is on unless it is here.                                                                                                                                                                                                                 |
-| `DisplayPreferences.select`       | The windows the person chose: an empty choice is refused, it never hides the provider, and a window just chosen turns its models on.                                                                                                                                                             |
-| `ProviderConfig.ExistsIf`         | A list that says whether a window exists: `file`, `each`, `where`, `observedAt` and `maxAgeHours` (6 by default).                                                                                                                                                                                |
+| Type                              | What it is                                                                                                                                                                                                                                                                                                   |
+| :-------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WindowSpec.scope`                | A model's name, from the data; `WindowSpec.id` is the name, and the scope after a colon for a scoped window.                                                                                                                                                                                                 |
+| `ReportedQuota.scope`             | The model a reported limit applies to; the builder makes it a window of its own under the one of the same length.                                                                                                                                                                                            |
+| `WindowSpec.group`                | The group of models a window is of, as the provider names it (ADR 0022); the id is `group/name`, and a window without a group keeps its id. `parentID` is the id of the window a model's limit is part of.                                                                                                   |
+| `ReportedQuota.group`             | The group a quota names; `SnapshotBuilder` draws it as the provider's window of that length with the group, in the order the groups come, and a reading with groups replaces the ungrouped windows. `windowName` names a window of a length the app does not know, drawn with no length.                     |
+| `Fill`                            | ADR 0021's way the facts get in when they are not files: `schedule` (`.everyPass` or `.provider(background:atMostEvery:)`) and `fill(_:)` → `FillResult` (`outcome`: `updated`, `unchanged`, `unavailable(reason)`, `failed(reason)`; `reading`; `unread`). `ProviderReading.joining` merges a live reading. |
+| `AntigravityUsage`                | The Antigravity CLI (ADR 0022): `locate`, `parse` (the answer of `agy usage --json` as quotas with their group), `fill`, `login` (`agy login --status`), `version`. `AntigravityUsageFill` is its `Fill`, every ten minutes in the background and never twice in a minute.                                   |
+| `Collector.snapshot(live:now:)`   | The snapshot with what the fills last gave, by provider; an `unavailable` reason is the card's hint while nothing reports a quota. `UsageIngestor.ingest(live:now:)` stores the same readings with their group.                                                                                              |
+| `ClaudeUsageRefresh`              | `refresh` runs `claude -p /usage --no-session-persistence --no-chrome` in the background for an account and says whether Claude Code's usage copy changed: `refreshed`, `unchanged` (not a failure), `notFound`, `timedOut` or `failed` ([ADR 0015](../adr/0015-claude-model-usage-refresh.md)).             |
+| `ClaudeUsageCommand`              | `locate` finds Claude Code and `write` prepares an account-specific Terminal command for its interactive `/usage` screen ([ADR 0015](../adr/0015-claude-model-usage-refresh.md)).                                                                                                                            |
+| `ClaudeStatusLine.Account`        | An entry's id and the folder Claude Code reads for it: `setUp`, `otherStatusLine`, `wrap` and `restore` take one ([ADR 0014](../adr/0014-accounts-and-the-home-of-a-provider.md)).                                                                                                                           |
+| `ProviderReading.absent`          | Lengths in minutes of windows the plan lacks, when fresh data says so ([ADR 0002](../adr/0002-quota-model-and-data-sources.md)).                                                                                                                                                                             |
+| `DisplayPreferences.hiddenModels` | The models of a provider the person turned off; a model is on unless it is here.                                                                                                                                                                                                                             |
+| `DisplayPreferences.select`       | The windows the person chose: an empty choice is refused, it never hides the provider, and a window just chosen turns its models on.                                                                                                                                                                         |
+| `ProviderConfig.ExistsIf`         | A list that says whether a window exists: `file`, `each`, `where`, `observedAt` and `maxAgeHours` (6 by default).                                                                                                                                                                                            |
 
 A quota window in `providers.json` can read a list: `each` (the path to it), `where` (fields an entry must equal), `scope`
 (the path of the model's name inside an entry), a `file` of its own and `observedAt` (when the file was fetched). No model is

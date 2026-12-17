@@ -12,13 +12,19 @@ enum GaugeWidgetSize {
 struct GaugeWidgetView: View {
     let card: ProviderSnapshot
     let size: GaugeWidgetSize
+    /// The group of models the widget shows, of a card whose windows are of groups (ADR 0022); nil, or a group no longer
+    /// there, shows the first.
+    var group: String? = nil
     var problemCount = 0
     @Environment(\.renderDate) private var renderDate
     @Environment(\.skinStyle) private var skin
     private var now: Date { renderDate ?? Date() }
 
+    /// The group the gauges are of, as the widget writes it; nil for a card without groups.
+    private var shownGroup: String? { WidgetGauges.gauges(of: card, group: group, at: now).first?.window.window.group }
+
     var body: some View {
-        let gauges = WidgetGauges.gauges(of: card, at: now)
+        let gauges = WidgetGauges.gauges(of: card, group: group, at: now)
         let modelled = size == .medium ? gauges.first { !$0.models.isEmpty } : nil
         VStack(alignment: .leading, spacing: 10) {
             header(gauges)
@@ -41,9 +47,18 @@ struct GaugeWidgetView: View {
         }
     }
 
+    /// The title, and the group under it in the small size, where one line would cut the group's name; beside it in the medium,
+    /// "Antigravity · Gemini Models" (ADR 0022).
     private func header(_ gauges: [WidgetGauge]) -> some View {
-        HStack(spacing: 6) {
-            Text(card.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+        HStack(alignment: .top, spacing: 6) {
+            if let shownGroup, size == .small {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(card.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(shownGroup).font(.system(size: 11, weight: .medium)).captionColour().lineLimit(1)
+                }
+            } else {
+                Text(shownGroup.map { "\(card.title) · \($0)" } ?? card.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            }
             if size == .medium, let plan = card.plan { PlanChip(plan: plan, font: .system(size: 11, weight: .medium)) }
             if problemCount > 0 { NoticeChip(count: problemCount) }
             Spacer(minLength: 0)
