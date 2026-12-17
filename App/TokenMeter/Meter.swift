@@ -303,6 +303,7 @@ final class Meter {
         struct Model: Identifiable {
             let id: String
             let label: String
+            /// The id of the window it is part of (ADR 0022).
             let parent: String
             /// What the switch says it is part of, for example "Weekly".
             let parentLabel: String
@@ -334,8 +335,9 @@ final class Meter {
         return ids.compactMap { id in
             guard let provider = all.first(where: { $0.provider.rawValue == id }) else { return nil }
             let own = provider.windows.map(\.window).filter { $0.scope == nil }
+            // A model's limit is part of the window with its id: with a group, the group's window (ADR 0022).
             let models = provider.windows.map(\.window).filter { $0.scope != nil }.map {
-                CardProvider.Model(id: $0.id, label: $0.scope ?? $0.name, parent: $0.name,
+                CardProvider.Model(id: $0.id, label: $0.scope ?? $0.name, parent: $0.parentID,
                                    parentLabel: WindowSpec(name: $0.name, duration: 0).label)
             }
             let ownIDs = own.map(\.id)
