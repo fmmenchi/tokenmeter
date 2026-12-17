@@ -8,6 +8,7 @@ public enum AntigravityUsage {
     public static let executableName = "agy"
     static let usageArguments = ["usage", "--json"]
     static let loginArguments = ["login", "--status"]
+    static let versionArguments = ["--version"]
     /// What the card says while the CLI is not there, or nobody is signed in: the seed entry's hint.
     public static let installHint = "install the Antigravity CLI (agy) and sign in"
     /// The command is not available to a login with a Gemini API key (Google's pages, 2026-12-17; the text is not seen).
@@ -151,6 +152,15 @@ public enum AntigravityUsage {
         let run = await run(executable: executable, arguments: loginArguments, timeout: timeout)
         guard run.status == 0 else { return nil }
         return email(in: String(decoding: run.stdout, as: UTF8.self))
+    }
+
+    /// The CLI's version, the first line `agy --version` prints ("1.5.32" on 2026-12-17); nil when it is not there or is slow.
+    public static func version(executable: URL?, timeout: TimeInterval = 15) async -> String? {
+        guard let executable else { return nil }
+        let run = await run(executable: executable, arguments: versionArguments, timeout: timeout)
+        guard run.status == 0 else { return nil }
+        let line = run.firstLine
+        return line.isEmpty ? nil : line
     }
 }
 

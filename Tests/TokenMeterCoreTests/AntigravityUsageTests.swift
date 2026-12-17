@@ -156,6 +156,16 @@ final class AntigravityUsageTests: XCTestCase {
         XCTAssertNil(none)
     }
 
+    func testTheVersionIsTheFirstLineOfTheVersionCommand() async throws {
+        let dir = try tempDir()
+        let agy = try script("[ \"$1\" = '--version' ] || exit 9; echo '1.5.32'", in: dir)
+        let version = await AntigravityUsage.version(executable: agy)
+        XCTAssertEqual(version, "1.5.32")
+        let silent = try script("exit 0", in: dir, named: "agy-silent")
+        let none = await AntigravityUsage.version(executable: silent)
+        XCTAssertNil(none)
+    }
+
     func testTheFillDeclaresItsSchedule() {
         XCTAssertEqual(AntigravityUsageFill(executable: nil).schedule, .provider(background: 600, atMostEvery: 60))
     }
