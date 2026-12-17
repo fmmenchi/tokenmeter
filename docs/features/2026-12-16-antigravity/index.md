@@ -10,10 +10,10 @@ date: 2026-12-16
 Google Antigravity as a provider: a card for the login of the Antigravity CLI, with a section for each group of models and
 that group's windows under it.
 
-|        |            |
-| :----- | :--------- |
-| Date   | 2026-12-16 |
-| Status | in build   |
+|        |                  |
+| :----- | :--------------- |
+| Date   | 2026-12-16       |
+| Status | built, in review |
 
 ## Intent
 
