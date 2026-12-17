@@ -13,7 +13,7 @@ that group's windows under it.
 |        |            |
 | :----- | :--------- |
 | Date   | 2026-12-16 |
-| Status | in design  |
+| Status | in build   |
 
 ## Intent
 
@@ -29,11 +29,11 @@ reported, so the card has no plan chip, and no tokens are counted, so the detail
 
 ## The nucleus
 
-| Part                | Page                      | Status                                   |
-| :------------------ | :------------------------ | :--------------------------------------- |
-| Proposal            | [Proposal](./proposal.md) | chosen: one card, a section per group    |
-| Implementation plan | Plan                      | to write, after the design is approved   |
-| Decisions           | ADR                       | to write, `proposed`; builds on ADR 0021 |
+| Part                | Page                                                                           | Status                                      |
+| :------------------ | :----------------------------------------------------------------------------- | :------------------------------------------ |
+| Proposal            | [Proposal](./proposal.md)                                                      | chosen: one card, a section per group       |
+| Implementation plan | [Plan](./plan.md)                                                              | approved with the ADR, 2026-12-17           |
+| Decisions           | [ADR 0022](../../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md) | accepted 2026-12-17; builds ADR 0021's fill |
 
 ## Related
 
