@@ -21,7 +21,7 @@ Turn each on by itself, in the tab **Notifications** of Settings:
 | **Plenty left near the reset**    | The weekly window has 50% or more left with under 2 days before it resets: the rest of the week would go unused. The 5 hours and a model's limit never send it. |
 
 A notification has the provider and the window as its title and one line under it: `Claude · Weekly`, then
-`9% left · resets in 2d 6h`; with [Show on the bars](./bars.md#left-or-used) on Used it is `91% used · resets in 2d 6h`. What makes a notice due is the same in both readings: under 10% and under 30% left, 50% left or more. **Plenty left near the reset** ends with `most of the week is still unused`. For a model's limit the title ends with the model: `Claude · Weekly · Fable`.
+`9% left · resets in 2d 6h`; with [Show on the bars](./bars.md#left-or-used) on Used it is `91% used · resets in 2d 6h`. What makes a notice due is the same in both readings: under 10% and under 30% left, 50% left or more. **Plenty left near the reset** ends with `most of the week is still unused`. For a model's limit the title ends with the model: `Claude · Weekly · Fable`. For a window of a group of models, as Antigravity's are, the group is in the title: `Antigravity · Gemini Models · Weekly` ([Accounts](./accounts.md)).
 
 ## What it does and does not do
 

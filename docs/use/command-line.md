@@ -28,9 +28,11 @@ It reads what the app last saw, so the app must be running for the figures to be
 **1** when there is nothing to read (the app never ran), and **2** when the reading is older than 10 minutes.
 
 The JSON has `"version": 1`. Within a version fields are only added, never renamed or removed, so a script that reads it keeps working.
-Fractions are from 0 to 1; dates are ISO 8601.
+Fractions are from 0 to 1; dates are ISO 8601. A window of a group of models, as Antigravity's are, is labelled with the group first,
+`Gemini Models · Weekly`, and its JSON has the group in a field of its own, `group`, null for the others
+([ADR 0022](../adr/0022-a-quota-from-a-command-and-the-group-of-a-window.md)).
 
 ## What it does not do
 
-It does not read the logs, run Claude Code or go on the network: it prints what the app keeps, from
+It does not read the logs, run Claude Code or the Antigravity CLI, or go on the network: it prints what the app keeps, from
 `~/Library/Application Support/TokenMeter/` ([ADR 0017](../adr/0017-a-command-line-tool.md)).

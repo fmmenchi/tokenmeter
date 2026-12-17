@@ -27,7 +27,9 @@ medium size.
 ## Step 3: Choose the account
 
 Right-click the widget and choose **Edit**: pick the account it shows among the cards of the panel. A widget that has none chosen
-shows the first card. If you hide or remove its account, the widget says so; choose another one the same way.
+shows the first card. If you hide or remove its account, the widget says so; choose another one the same way. An account whose
+windows come in groups of models, as Antigravity's do, has a second choice, **Group**: the widget shows one group, the first
+until you choose, and the small widget writes the account over the group on two lines.
 
 ## What it shows
 
