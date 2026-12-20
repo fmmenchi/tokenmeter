@@ -8,6 +8,12 @@ sidebar_position: 10
 
 What changed in each version, newest first. The update window shows the notes of the version it offers, taken from this page, and links here for the rest.
 
+## 0.20.1 {#v0-20-1}
+
+Released on 2026-12-20.
+
+- **The seasonal icon no longer hides the pace tick.** During Halloween, Christmas and Easter the icon sits beside the tick on each main bar, including when the tick is orange because the quota is predicted to run out before its reset ([Seasonal easter eggs](./seasonal-easter-eggs.md)).
+
 ## 0.20.0 {#v0-20-0}
 
 Released on 2026-12-17.
