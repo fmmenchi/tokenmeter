@@ -12,7 +12,7 @@ What changed in each version, newest first. The update window shows the notes of
 
 Released on 2026-12-20.
 
-- **The seasonal icon no longer hides the pace tick.** During Halloween, Christmas and Easter the icon sits beside the tick on each main bar, including when the tick is orange because the quota is predicted to run out before its reset ([Seasonal easter eggs](./seasonal-easter-eggs.md)).
+- **The seasonal icon appears on every main bar with a pace mark.** During Halloween, Christmas and Easter it takes the tick's place at the same position, including when the quota is predicted to run out before its reset. Pointing at the bar still shows the prediction ([Seasonal easter eggs](./seasonal-easter-eggs.md)).
 
 ## 0.20.0 {#v0-20-0}
 
