@@ -11,10 +11,10 @@ nothing of what the panel says.
 
 ## What you see
 
-- **A small icon beside the pace tick** on each main bar, whether the quota lasts until the reset or not (on the thin bar of the One Dark skin the icon sits across the line and the rows take a little more room that week): a pumpkin or a wrapped candy
+- **A small icon in place of the pace tick** on each main bar, whether the quota lasts until the reset or not (on the thin bar of the One Dark skin the icon sits across the line and the rows take a little more room that week): a pumpkin or a wrapped candy
   at Halloween, a reindeer or a bell at Christmas, a basket or a rabbit at Easter.
 - **A corner piece on each card**, across its top right corner: a cobweb, a ribbon with a chick, a fir branch.
-- **Where the quota will not last until the reset, the tick stays orange.** The icon sits beside it, so the warning remains visible.
+- **Where the quota will not last until the reset, the icon still takes the tick's place.** Point at the bar to see when the quota is predicted to run out.
 
 A different icon and a different piece are picked at random each time you open the panel, and they stay the same while it is
 open.
@@ -37,10 +37,10 @@ The days are those of your own calendar and time zone.
 
 ## Checked on screen
 
-The icon beside the tick was seen in the app on the author's Mac during Christmas week in the dark appearance. The light
-appearance and every skin have not been checked on screen.
+The icon on the bar was seen in the app on the author's Mac during Christmas week in the dark appearance. The light appearance,
+every skin and an icon on a bar whose quota will run out have not been checked on screen.
 
 ## Related
 
-- [Reading the bars](./bars.md): what the tick beside the icon means
+- [Reading the bars](./bars.md): what the mark under the icon means
 - [Licences](./licenses.md): where the pieces come from

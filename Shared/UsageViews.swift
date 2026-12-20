@@ -122,16 +122,12 @@ struct QuotaBar: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             // The mark is drawn over the bar and takes no part in its size. Inside the same stack it made the stack taller than the
             // bar and the track and the fill, which are flexible, grew with it: a bar with a mark was 14 points thick, one without 10.
-            // During an event the icon sits beside the tick, so the pace warning remains visible.
+            // During an event the icon takes the tick's place at exactly the same position.
             .overlay(alignment: .leading) {
                 if let mark, let easterEgg, height == nil {
                     EasterEggMark(egg: easterEgg, position: mark.aheadFraction, barWidth: proxy.size.width)
-                        .offset(x: 24)
-                        .accessibilityHidden(true)
-                }
-            }
-            .overlay(alignment: .leading) {
-                if let mark {
+                        .accessibilityLabel("Where a steady use would put the bar")
+                } else if let mark {
                     PaceTick(runsOut: mark.runsOut, height: proxy.size.height, reach: shape == .line ? 7 : 4)
                         .offset(x: proxy.size.width * min(max(mark.aheadFraction, 0), 1) - 1)
                         .accessibilityLabel("Where a steady use would put the bar")
