@@ -4,7 +4,7 @@ import Foundation
 /// of the app are (feature "seasonal easter eggs"). They are picked at random each time the panel opens and kept while it stays open.
 public struct EasterEgg: Equatable, Sendable {
     public let occasion: Occasion
-    /// The name of the image that takes the place of the pace tick on a bar whose quota lasts.
+    /// The name of the image that sits beside the pace tick on a bar.
     public let mark: String
     /// The name of the image that sits across the top right corner of a card.
     public let corner: String

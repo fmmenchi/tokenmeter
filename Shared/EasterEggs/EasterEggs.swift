@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TokenMeterCore
 
-// The two places where an event shows in the panel (feature "seasonal easter eggs"): the icon that takes the place of the pace tick
+// The two places where an event shows in the panel (feature "seasonal easter eggs"): the icon beside the pace tick
 // on a bar whose quota lasts, and the piece across the top right corner of a card. Everything that draws them is here; the views of
 // `Shared/` only call these two. The panel sets the value in the environment; the widget never does, so it draws neither.
 
@@ -29,8 +29,8 @@ struct EasterEggImage: View {
     }
 }
 
-/// The icon of the event on a bar, in a box 34 points wide and 24 high, centred on `position` (a fraction of the bar's width). Where the quota will
-/// not last the plain orange tick stays: a warning is never replaced by a joke, so callers use this only where it lasts.
+/// The icon of the event on a bar, in a box 34 points wide and 24 high, centred on `position` (a fraction of the bar's width).
+/// The bar places it beside the tick, including when that tick warns that the quota will run out.
 struct EasterEggMark: View {
     let egg: EasterEgg
     let position: CGFloat
